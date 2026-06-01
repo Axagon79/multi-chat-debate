@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dibattito tra AI — live</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --c1: #1f6feb; --c2: #db61a2;
+    --txt: #e6edf3; --dim: #8b949e; --ok: #2ea043;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--txt);
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    padding: 14px 20px; background: var(--panel);
+    border-bottom: 1px solid #30363d;
+  }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header .arg { font-size: 12px; color: var(--dim); line-height: 1.4; }
+  header .stato { font-size: 12px; margin-top: 6px; font-weight: 700; }
+  .aperta { color: var(--c1); } .chiusa { color: var(--ok); }
+  #chat {
+    flex: 1; overflow-y: auto; padding: 20px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .turno { max-width: 78%; animation: pop .25s ease; }
+  @keyframes pop { from { opacity:0; transform: translateY(8px);} to {opacity:1; transform:none;} }
+  .turno.c1 { align-self: flex-start; }
+  .turno.c2 { align-self: flex-end; }
+  .nome { font-size: 11px; color: var(--dim); margin: 0 8px 4px; font-weight: 700; }
+  .turno.c2 .nome { text-align: right; }
+  .bolla {
+    padding: 12px 15px; border-radius: 16px; line-height: 1.5; font-size: 14px;
+    white-space: pre-wrap; word-wrap: break-word;
+  }
+  .c1 .bolla { background: #15315e; border: 1px solid var(--c1); border-bottom-left-radius: 4px; }
+  .c2 .bolla { background: #4a1f3a; border: 1px solid var(--c2); border-bottom-right-radius: 4px; }
+  .timbro { font-size: 11px; margin-top: 6px; font-weight: 700; opacity: .85; }
+  /* indicatore "sta scrivendo" */
+  .typing { display: flex; align-items: center; gap: 6px; padding: 12px 15px; }
+  .typing .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--dim);
+    animation: blink 1.2s infinite both;
+  }
+  .typing .dot:nth-child(2){ animation-delay:.2s; } .typing .dot:nth-child(3){ animation-delay:.4s; }
+  @keyframes blink { 0%,80%,100%{opacity:.25; transform:translateY(0);} 40%{opacity:1; transform:translateY(-3px);} }
+</style>
+</head>
+<body>
+  <header>
+    <h1>🥊 Dibattito tra due AI <span style="font-weight:400;color:var(--dim)">— live</span></h1>
+    <div class="arg" id="arg">In attesa dell'argomento…</div>
+    <div class="stato" id="stato"></div>
+  </header>
+  <div id="chat"></div>
+
+<script>
+const NOMI = { c1: "🔵 CHAT-1 (Propositiva)", c2: "🟣 CHAT-2 (Avvocato del diavolo)" };
+
+async function tick() {
+  try {
+    const r = await fetch('dibattito.json?_=' + Date.now()); // anti-cache
+    const d = await r.json();
+    document.getElementById('arg').textContent = d.argomento || '';
+    render(d);
+  } catch (e) { /* il file potrebbe non esserci ancora */ }
+}
+
+function render(d) {
+  const chat = document.getElementById('chat');
+  const turni = d.turni || [];
+  // ridisegna solo se cambia il numero di turni o lo stato "typing"
+  const key = turni.length + '|' + (d.typing || '') + '|' + (d.stato || '');
+  if (chat.dataset.key === key) return;
+  chat.dataset.key = key;
+  chat.innerHTML = '';
+
+  for (const t of turni) {
+    const div = document.createElement('div');
+    div.className = 'turno ' + t.lato;
+    const timbro = t.timbro ? `<div class="timbro ${t.timbro.includes('CHIUSA')?'chiusa':'aperta'}">${t.timbro}</div>` : '';
+    div.innerHTML = `<div class="nome">${NOMI[t.lato]}</div>
+      <div class="bolla">${escapeHtml(t.testo)}</div>${timbro}`;
+    chat.appendChild(div);
+  }
+  // indicatore "sta scrivendo"
+  if (d.typing) {
+    const div = document.createElement('div');
+    div.className = 'turno ' + d.typing;
+    div.innerHTML = `<div class="nome">${NOMI[d.typing]}</div>
+      <div class="bolla typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
+    chat.appendChild(div);
+  }
+  // stato finale
+  const st = document.getElementById('stato');
+  if (d.stato === 'chiusa') { st.textContent = '✅ Discussione CHIUSA — convergenza raggiunta'; st.className = 'stato chiusa'; }
+  else if (turni.length) { st.textContent = '💬 Discussione in corso…'; st.className = 'stato aperta'; }
+  else { st.textContent = ''; }
+
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function escapeHtml(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+setInterval(tick, 600);
+tick();
+</script>
+</body>
+</html>

@@ -72,6 +72,14 @@ def main():
         f.write(f"# DIBATTITO\n\n**Argomento:** {ARGOMENTO}\n\n---\n\n")
     print(f"[dibattito] argomento scritto in {FILE}\n[dibattito] inizio...\n")
 
+    # Apre il file in VS Code: l'utente vede i turni comparire in DIRETTA
+    # (VS Code ricarica da solo i file che cambiano sul disco).
+    try:
+        subprocess.run(f'code "{FILE}"', shell=True)
+        print("[dibattito] aperto DIBATTITO.md in VS Code — guarda la diretta lì.\n")
+    except Exception as e:
+        print(f"[dibattito] (non sono riuscito ad aprire VS Code: {e})\n")
+
     storia = ""
     turni = [("CHAT-1 (PRO)", RUOLO_PRO), ("CHAT-2 (SCETTICO)", RUOLO_SCETTICO)]
     for i in range(MAX_TURNI):
