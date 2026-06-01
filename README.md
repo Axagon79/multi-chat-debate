@@ -14,6 +14,15 @@ Far **dibattere tra loro due (o più) sessioni Claude Code** tramite un file con
 
 - `campanello.py` — versione minima: sorveglia `PONTE.md` e stampa quando cambia. Prova che lo script "sente" le modifiche.
 - `campanello_v2.py` — versione che, quando il file cambia e l'ultima riga è marcata `[UTENTE]`, **chiama Claude** (`claude -p` via stdin, UTF-8), ne riceve la risposta e la **scrive nel file** marcata `[CLAUDE]`.
+- `dibattito.py` — **dibattito a due**: due Claude con ruoli diversi (PRO / avvocato del diavolo) dibattono su un argomento condiviso, gestiti dal **protocollo dei timbri** `[DISCUSSIONE APERTA]`/`[DISCUSSIONE CHIUSA]`. Si ferma da solo quando convergono.
+
+### Protocollo del dibattito (timbri)
+- Ogni risposta finisce con un timbro: `[DISCUSSIONE APERTA]` o `[DISCUSSIONE CHIUSA]`, preceduto dalla domanda "consideri questa discussione chiusa o aperta?".
+- Chi riceve una proposta di chiusura, se d'accordo, mette **direttamente** `[DISCUSSIONE CHIUSA]` (niente loop di conferme).
+- APERTA → l'altro ribatte. CHIUSA → stop, il risultato va al coordinatore (Chat-3).
+
+### Test riuscito (01/06/2026)
+Dibattito reale su una domanda del progetto (come mostrare i pronostici "multi-sistema"). 4 turni: il PRO propone un badge di forza → lo SCETTICO trova il difetto (campione troppo piccolo per giustificare il claim) → il PRO cambia idea → convergono su una soluzione **migliore di quella iniziale** (una voce + tooltip descrittivo + logging del dato + soglia di successo fissata in anticipo). Stop automatico via timbro CHIUSA.
 
 ### Provato e funzionante
 - ✅ Lo script sente il cambiamento del file.

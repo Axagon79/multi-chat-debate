@@ -1,5 +1,6 @@
 # File di lavoro runtime (non vanno versionati)
 PONTE.md
+DIBATTITO.md
 *.log
 camp2.log
 campanello_output.log
