@@ -1,0 +1,7 @@
+{
+  "name": "multi-chat-debate",
+  "marketplaceUrl": "https://github.com/Axagon79/multi-chat-debate",
+  "plugins": [
+    { "name": "multi-chat-debate", "source": "." }
+  ]
+}

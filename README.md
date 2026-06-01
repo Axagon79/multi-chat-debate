@@ -48,6 +48,48 @@ python campanello_v2.py
 ```
 Poi, da un'altra finestra, aggiungi a `PONTE.md` una riga che inizia con `[UTENTE]` e salva. Lo script chiamerà Claude e scriverà la risposta `[CLAUDE]` nel file.
 
+## Installazione (skill `/dibattito`)
+
+Il prodotto vero è una **skill** di Claude Code: apri una chat, digiti `/dibattito`, e quella chat diventa il **coordinatore operativo** (Chat-3) che orchestra il dibattito tra due AI pari e poi dà il verdetto / agisce.
+
+**Requisiti**: Claude Code CLI (`claude` deve rispondere a `claude -p "test"`), Python 3, un browser (Chrome/Edge per la finestrella live; fallback al browser di sistema).
+
+### Installazione — DUE comandi
+
+Dentro Claude Code, digita:
+
+```
+/plugin marketplace add Axagon79/multi-chat-debate
+/plugin install multi-chat-debate@multi-chat-debate
+```
+
+Poi `/reload-plugins` (se richiesto) e la skill è pronta. **Niente cartelle da copiare a mano.**
+
+> È un **plugin** Claude Code: `.claude-plugin/plugin.json` + `marketplace.json`, skill in `skills/`, script motore in `bin/` (nel PATH durante l'esecuzione).
+
+**Uso**:
+1. Apri Claude Code nel tuo progetto.
+2. (Opzionale ma consigliato) `/handoff:resume` per dare alla chat il contesto del progetto.
+3. `/dibattito` → la chat ti chiede la domanda da far dibattere.
+4. Si apre una finestrella live: due AI dibattono (propositiva vs avvocato del diavolo) col protocollo dei timbri.
+5. A convergenza, la chat (coordinatore) ti dà il **verdetto** rispondendo alla tua domanda — e agisce solo dopo il tuo OK.
+
+## File del progetto
+
+- `dibattito_persistente.py` — motore: chat **persistenti** via `claude --resume` (ricordano i turni e il contesto), dibattito + verdetto, output live su `dibattito.json`.
+- `dibattito_live.py` — variante con giudice via `claude -p` (chat non persistenti).
+- `dibattito.py` — versione testo base (output a terminale + VS Code).
+- `dibattito.html` — interfaccia live (bolle, ruoli, timbri, giudice, "sta scrivendo").
+- `campanello.py` / `campanello_v2.py` — i proof-of-concept iniziali del "campanello".
+- `skill/dibattito/SKILL.md` — la skill per Claude Code.
+
+## Scoperte tecniche (validate)
+
+- `claude -p` può essere chiamato da uno script: una chat nasce, risponde, muore.
+- `claude --resume <session_id> -p "..."` **mantiene la memoria** anche in modalità `-p` → chat persistenti.
+- Un browser blocca `fetch()` su `file://` → serve un mini-server locale (incluso nello script) per la pagina live.
+- Una chat Claude Code idle **non si auto-sveglia** da evento esterno: serve uno script esterno (il "campanello") che la richiami.
+
 ## Principio invalicabile
 
 Le sessioni nel ponte possono solo **proporre, analizzare, dibattere** — mai decidere o eseguire da sole. Ogni azione operativa (codice, commit) parte solo da **OK esplicito dell'umano**, che può intervenire in qualsiasi momento per ribaltare un accordo tra le chat.

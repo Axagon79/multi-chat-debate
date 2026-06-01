@@ -40,7 +40,7 @@ REGOLE = ("REGOLE:\n1. Rispondi in 2-4 frasi nel merito.\n"
     "4. Se l'altro ha proposto di chiudere e sei d'accordo, metti direttamente [DISCUSSIONE CHIUSA].\n"
     "5. Chiudi solo a convergenza reale.")
 
-stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta"}
+stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None}
 
 def apri_popup(url):
     """Apre l'URL come finestrella (450x720) in modalita' app di Chrome/Edge,
@@ -82,6 +82,30 @@ def chiama_claude(ruolo, storia):
         timeout=120, shell=True, encoding="utf-8")
     return out.stdout.strip() or "(nessuna risposta)"
 
+def chiama_giudice(storia):
+    """CHAT-3 (giudice indipendente). Tratta il dibattito come il pensiero UNICO
+    dell'utente che si e' contraddetto, e RISPONDE ALLA DOMANDA INIZIALE."""
+    prompt = (
+        "Sei un consulente esperto. Quello che leggi sotto NON è un dialogo tra due "
+        "persone: è il ragionamento di UNA SOLA persona (l'utente) che ha esplorato lo "
+        "stesso problema da angolazioni diverse, contraddicendosi più volte mentre "
+        "cercava la risposta. Ignora i nomi 'CHAT-1' e 'CHAT-2': sono solo il suo "
+        "pensiero che oscilla.\n\n"
+        "Il tuo compito: RISPONDERE DIRETTAMENTE ALLA DOMANDA INIZIALE qui sotto, "
+        "usando quel ragionamento solo come materiale. NON commentare il percorso "
+        "(vietato 'hai esplorato bene', 'la conclusione a cui siete arrivati'...). "
+        "NON citare CHAT-1/CHAT-2. Dai la TUA risposta, diretta e motivata, come se "
+        "l'utente ti avesse fatto solo la domanda iniziale. Puoi anche dissentire da "
+        "dove il ragionamento è approdato, se secondo te la risposta giusta è un'altra. "
+        "Parla all'utente in seconda persona, in 4-6 frase concrete.\n\n"
+        f"DOMANDA INIZIALE (a cui devi rispondere):\n{ARGOMENTO}\n\n"
+        f"RAGIONAMENTO DELL'UTENTE (materiale):\n{storia}\n\n"
+        "La tua risposta diretta:"
+    )
+    out = subprocess.run("claude -p", input=prompt, capture_output=True, text=True,
+        timeout=120, shell=True, encoding="utf-8")
+    return out.stdout.strip() or "(nessun verdetto)"
+
 def main():
     stato["turni"] = []; stato["typing"] = None; stato["stato"] = "aperta"; salva()
     # avvia il mini-server e apre la finestrella su http:// (fetch funziona).
@@ -106,10 +130,18 @@ def main():
         storia += f"### {'CHAT-1' if lato=='c1' else 'CHAT-2'}\n{risposta}\n\n"
         print(f"{lato}: {pulisci(risposta)[:120]}...\n")
         if "CHIUSA" in timbro:
-            print("✅ [live] DISCUSSIONE CHIUSA — convergenza. Risultato pronto per il coordinatore.")
+            print("✅ [live] DISCUSSIONE CHIUSA — chiamo il GIUDICE (Chat-3)...")
             break
     else:
-        print("⏹ [live] max turni senza chiusura.")
+        print("⏹ [live] max turni senza chiusura — chiamo comunque il GIUDICE.")
+
+    # --- CHAT-3: il giudice legge tutto e risponde alla domanda iniziale ---
+    stato["typing"] = "giudice"; salva()
+    verdetto = chiama_giudice(storia)
+    stato["typing"] = None
+    stato["verdetto"] = verdetto
+    salva()
+    print(f"\n⚖️  VERDETTO DEL GIUDICE:\n{verdetto}\n")
     # tiene vivo il server per leggere il risultato (Ctrl+C per chiudere prima)
     print("[live] finestra attiva. Premi Ctrl+C per chiudere il server.")
     try:

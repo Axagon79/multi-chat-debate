@@ -1,0 +1,8 @@
+{
+  "name": "multi-chat-debate",
+  "description": "Due AI pari dibattono su una decisione (propositiva vs avvocato del diavolo); la chat operativa legge il confronto e ti dà il verdetto. La decisione resta sempre tua.",
+  "version": "0.1.0",
+  "author": { "name": "Axagon79" },
+  "homepage": "https://github.com/Axagon79/multi-chat-debate",
+  "repository": "https://github.com/Axagon79/multi-chat-debate"
+}
