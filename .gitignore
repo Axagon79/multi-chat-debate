@@ -1,0 +1,17 @@
+# File di lavoro runtime (non vanno versionati)
+PONTE.md
+*.log
+camp2.log
+campanello_output.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
