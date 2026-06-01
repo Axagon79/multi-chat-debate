@@ -1,7 +1,20 @@
 {
   "name": "multi-chat-debate",
-  "marketplaceUrl": "https://github.com/Axagon79/multi-chat-debate",
+  "owner": {
+    "name": "Axagon79"
+  },
+  "metadata": {
+    "description": "Due AI pari dibattono su una decisione; la chat operativa legge il confronto e ti dà il verdetto."
+  },
   "plugins": [
-    { "name": "multi-chat-debate", "source": "." }
+    {
+      "name": "multi-chat-debate",
+      "source": {
+        "source": "github",
+        "repo": "Axagon79/multi-chat-debate"
+      },
+      "description": "Dibattito tra due AI (propositiva vs avvocato del diavolo) con coordinatore operativo. La decisione resta sempre dell'utente.",
+      "version": "0.1.0"
+    }
   ]
 }
