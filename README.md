@@ -52,7 +52,15 @@ Poi, da un'altra finestra, aggiungi a `PONTE.md` una riga che inizia con `[UTENT
 
 Il prodotto vero è una **skill** di Claude Code: apri una chat, digiti `/dibattito`, e quella chat diventa il **coordinatore operativo** (Chat-3) che orchestra il dibattito tra due AI pari e poi dà il verdetto / agisce.
 
-**Requisiti**: Claude Code CLI (`claude` deve rispondere a `claude -p "test"`), Python 3, un browser (Chrome/Edge per la finestrella live; fallback al browser di sistema).
+**Requisiti**:
+- Claude Code CLI (`claude` deve rispondere a `claude -p "test"`)
+- Python 3
+- un browser (Chrome/Edge per la finestrella live; fallback al browser di sistema)
+- **(consigliato) il plugin handoff** — serve per dare alla chat il contesto del progetto con `/handoff:resume` prima del dibattito. Senza, puoi comunque dibattere fornendo solo l'argomento, ma le AI non conosceranno il progetto. Si installa così:
+  ```
+  /plugin marketplace add willseltzer/claude-handoff
+  /plugin install handoff@handoff-marketplace
+  ```
 
 ### Installazione — DUE comandi
 
