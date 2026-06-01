@@ -18,14 +18,15 @@ Se non fosse nel PATH, si trova nella cartella `bin/` del plugin installato.
 
 ## Procedura
 
-### 1. Raccogli l'argomento
-Chiedi all'utente **una sola cosa**: qual è la domanda/decisione da far dibattere.
+### 1. Apri e raccogli l'argomento
+Apri con un messaggio **corto e intuitivo**, esattamente così:
 
-L'argomento può essere:
-- **da zero** — una domanda nuova, senza storia (es. "React o Vue per un progetto nuovo?"). In questo caso basta l'argomento: si dibatte subito, nessun contesto serve.
-- **legato a un lavoro in corso** — in questo caso suggerisci all'utente di lanciare prima `/handoff:resume` in questa stessa chat, così TU (operativa) hai il contesto del progetto per il verdetto finale e per impostare bene il dibattito.
+> **Modalità dibattito attiva.**
+> Inserisci la skill handoff, oppure comincia la chat.
 
-L'handoff è **opzionale**: il dibattito funziona benissimo anche senza, su qualsiasi argomento nuovo.
+Niente spiegoni, niente riferimenti a progetti specifici. Poi:
+- se l'utente lancia `/handoff:resume`, avrai il contesto del progetto per impostare bene il dibattito e dare il verdetto;
+- se l'utente scrive direttamente la domanda, parti da quella (l'handoff è opzionale, il dibattito funziona anche senza).
 
 ### 2. Imposta l'argomento nello script
 Apri `dibattito_persistente.py` e sostituisci il valore della variabile `ARGOMENTO` con la domanda dell'utente (Edit mirato sulla riga `ARGOMENTO = (...)`). NON cambiare altro.
