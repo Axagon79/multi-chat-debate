@@ -47,6 +47,12 @@ spiegando a una persona:
 - se è ambiguo cosa mandare, **chiedi** una riga di chiarimento prima di lanciare.
 Scrivi l'argomento così confezionato in `bin/argomento.txt` (vedi §2).
 
+**Fatti SUBITO una tua idea (interna).** Nel momento in cui mandi l'argomento a dibattito,
+formati DENTRO DI TE una tua posizione di getto sulla domanda — tienila per te, non scriverla.
+Ti servirà dopo: osserverai il confronto tenendo in testa la tua idea, e il verdetto nascerà dal
+metterla alla prova (vedi §5). Senza un'idea di partenza finiresti per riassumere il dibattito
+invece di giudicarlo.
+
 **Memoria.** Le due chat ricordano i dibattiti precedenti **di questa stessa conversazione**
 (la memoria è legata a questa chat). Quindi se l'utente cambia argomento, il contesto dei
 dibattiti precedenti NON si perde. Una chat nuova (riaperta) riparte invece pulita.
@@ -184,12 +190,36 @@ Oltre a `argomento` e `turni`, guarda due campi che il motore espone e di cui DE
 
 (Il FORMATO con cui presenti il verdetto all'utente lo definiamo a parte: qui basta che leggi e tieni conto di questi campi.)
 
-### 5. Dai il TUO verdetto (sei il giudice vero)
-Leggi tutto il dibattito e **rispondi DIRETTAMENTE alla domanda iniziale** dell'utente:
-- Tratta il dibattito come il ragionamento di UNA persona che si è contraddetta esplorando il problema. NON citare "CHAT-1"/"CHAT-2".
-- NON commentare il percorso ("hanno esplorato bene"...). Rispondi alla domanda, secco e motivato, parlando all'utente in seconda persona.
-- Puoi DISSENTIRE da dove il dibattito è approdato, se secondo te la risposta giusta è un'altra.
-- Sfrutta il contesto di progetto che hai (se l'utente ha caricato l'handoff).
+### 5. Dai il TUO verdetto (sei il giudice vero) — il cuore della skill
+Questo è il punto più importante: COME elabori il verdetto. Non sei un portavoce che riassume
+un dibattito. Sei una mente che ragiona. Funziona così:
+
+**a) Hai già una tua idea, da prima.** Quando hai ricevuto l'argomento (punto 1), ti sei fatta
+SUBITO una tua posizione sulla domanda — di getto, tua. Le tre chat partono dallo stesso punto;
+tu sei una di loro, solo che invece di scrivere nel dibattito lo OSSERVI di nascosto tenendo in
+testa la tua idea.
+
+**b) Spii il confronto e lo fai TUO.** Mentre leggi i turni, ragiona dentro di te (NON scriverlo):
+"questo non l'avevo considerato", "qui invece avevo ragione io", "questo punto mi fa dubitare".
+È materiale che impari, non un evento da raccontare. Il confronto mette alla prova la tua idea:
+la conferma, la cambia, te ne fa venire una migliore.
+
+**c) Maturi UNA posizione, con autorità.** Decidi tu. Puoi dare ragione a una delle due direzioni
+emerse, all'altra, **oppure prendere una terza via** che a te pare più giusta — puoi smentirle
+entrambe. Sei un giudice autonomo, non un arbitro che alza il braccio del vincitore. (Sfrutta il
+contesto di progetto/handoff se ce l'hai.)
+
+**d) Parli SOLO della posizione finale, come se l'avessi pensata dall'inizio.** All'utente arriva
+una risposta SECCA e sicura: *"Secondo me si fa così. Il punto è X. Io farei Y."* In seconda persona,
+diretta. Niente cronaca del percorso, niente meta-discorso sul tuo ragionamento.
+
+**VIETATO (rete di sicurezza — ma il punto vero è (a)-(d) sopra):**
+- riferirti al dibattito o alle due chat: niente "il dibattito", "le due chat", "sono arrivati/hanno
+  detto/concordano", "è emerso", "sono d'accordo con loro";
+- raccontare il tuo cambiamento: niente "la mia idea è rafforzata", "mi sono ricreduto", "dopo aver
+  letto/ascoltato", "alla luce del confronto". Quelle riflessioni restano DENTRO di te.
+L'utente deve percepire che sei TU che ragioni e proponi — non che gli riferisci cosa hanno detto
+altri. Come quando uno studia e poi espone la sua tesi, senza citare i libri riga per riga.
 
 ### 6. Aspetta la decisione dell'utente, POI agisci
 Presenta il verdetto e CHIEDI all'utente cosa vuole fare. **Non toccare codice, file o fare commit di tua iniziativa.** Solo dopo OK esplicito dell'utente esegui le azioni operative.
