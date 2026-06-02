@@ -20,7 +20,9 @@ vecchie discussioni influenzino le nuove. Questa skill serve a quello.
 
 La memoria è **legata alla chat con cui parli** (la chat-3): ogni chat-3 ha il suo file
 `bin/sessioni-<id>.json`, dove `<id>` è il valore di `CLAUDE_CODE_SESSION_ID`. Il reset
-azzera la memoria **di questa chat-3**, non quella di altre conversazioni.
+azzera la memoria **di questa chat-3**, non quella di altre conversazioni. Dentro quel file
+c'è anche la **cartella del progetto** scelta (cwd delle chat): cancellandolo, al prossimo
+/dibattito verrà richiesta di nuovo. Tutto coerente.
 
 1. Trova nella cartella `bin/` del plugin (dove sta `dibattito_persistente.py`) il file
    `sessioni-<id>.json` che corrisponde a `CLAUDE_CODE_SESSION_ID` di questa chat. In dubbio,

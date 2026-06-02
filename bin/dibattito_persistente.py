@@ -20,6 +20,7 @@ HTML_FILE = os.path.join(QUI, "dibattito.html")
 HANDOFF_FILE = os.path.join(QUI, "handoff.txt")     # contesto handoff (scenario resume)
 ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
 PERMESSI_FILE = os.path.join(QUI, "permessi.txt")    # strumenti/comandi che le due chat possono usare
+PROGETTO_FILE = os.path.join(QUI, "progetto.txt")    # cartella del progetto da investigare (cwd), scritta dalla skill
 
 # Memoria di CHAT-1/CHAT-2 LEGATA alla chat-3 (l'estensione) che lancia il dibattito.
 # Claude Code espone l'id della chat-3 in CLAUDE_CODE_SESSION_ID: usiamo un file di
@@ -181,36 +182,57 @@ def carica_persistente():
     Discriminante di formato = PRESENZA della chiave "sessioni" (non l'assenza del flag).
     Vecchio formato piatto {ruolo: sid} -> migrato IN MEMORIA, flag default "c1".
     NON scrive nulla: la migrazione su disco avviene alla prima salva_persistente()
-    (unica porta di scrittura). File assente/illeggibile -> nessuna sessione, flag "c1"."""
+    (unica porta di scrittura). File assente/illeggibile -> nessuna sessione, flag "c1".
+    Espone anche progetto_dir: la cartella da cui far partire le chat (cwd), chiesta una
+    volta per conversazione. None = dibattito teorico / non ancora chiesta -> nessun cwd."""
     try:
         with open(SESSIONI_FILE, encoding="utf-8") as f:
             d = json.load(f)
     except Exception:
-        return {}, "c1"
+        return {}, "c1", None
     if isinstance(d, dict) and "sessioni" in d:        # formato NUOVO
         sess = d.get("sessioni")
         att = d.get("attaccante_corrente")             # può mancare -> default c1
-        return (sess if isinstance(sess, dict) else {}), ("c2" if att == "c2" else "c1")
+        pdir = d.get("progetto_dir")                   # può mancare -> None
+        return (sess if isinstance(sess, dict) else {}), ("c2" if att == "c2" else "c1"), (pdir or None)
     if isinstance(d, dict):                            # formato VECCHIO piatto {ruolo: sid}
-        return d, "c1"                                 # migrazione in memoria, default c1
-    return {}, "c1"
+        return d, "c1", None                           # migrazione in memoria, default c1
+    return {}, "c1", None
 
 def salva_persistente():
-    """UNICA porta di scrittura di SESSIONI_FILE. Scrive sessioni E attaccante_corrente
-    INSIEME (condividono ciclo di vita) e in modo ATOMICO (temp + os.replace): se il
-    processo muore a metà, il file vecchio resta intatto, non troncato — proteggo i
+    """UNICA porta di scrittura di SESSIONI_FILE. Scrive sessioni, attaccante_corrente E
+    progetto_dir INSIEME (condividono ciclo di vita) e in modo ATOMICO (temp + os.replace):
+    se il processo muore a metà, il file vecchio resta intatto, non troncato — proteggo i
     session_id veri che servono al --resume. Migrazione e salvataggio normale passano
     entrambi da qui: una sola porta, un solo livello di sicurezza."""
     tmp = SESSIONI_FILE + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"sessioni": sessioni, "attaccante_corrente": attaccante_corrente},
-                      f, ensure_ascii=False)
+            json.dump({"sessioni": sessioni, "attaccante_corrente": attaccante_corrente,
+                       "progetto_dir": PROGETTO_DIR}, f, ensure_ascii=False)
         os.replace(tmp, SESSIONI_FILE)   # atomico: o il file nuovo intero, o il vecchio intatto
     except Exception as e:
         print(f"[persistente] attenzione: non ho salvato lo stato ({e})")
 
-sessioni, attaccante_corrente = carica_persistente()
+sessioni, attaccante_corrente, PROGETTO_DIR = carica_persistente()
+# se la cartella salvata non esiste più (progetto spostato/cancellato), trattala come assente
+if PROGETTO_DIR and not os.path.isdir(PROGETTO_DIR):
+    print(f"[persistente] progetto_dir '{PROGETTO_DIR}' non esiste più: ignorato (cwd di default).")
+    PROGETTO_DIR = None
+
+# La skill puo' aver scritto progetto.txt con la cartella scelta in QUESTO lancio: ha la
+# precedenza sul valore salvato. "nessuna"/vuoto/cartella inesistente -> nessun cwd.
+if os.path.exists(PROGETTO_FILE):
+    try:
+        with open(PROGETTO_FILE, encoding="utf-8") as f:
+            p = f.read().strip()
+        if p and p.lower() != "nessuna" and os.path.isdir(p):
+            PROGETTO_DIR = p
+        elif p.lower() == "nessuna":
+            PROGETTO_DIR = None
+        salva_persistente()  # ricorda la scelta per i prossimi dibattiti di questa conversazione
+    except Exception:
+        pass
 
 def salva():
     with open(JSON_FILE, "w", encoding="utf-8") as f:
@@ -276,8 +298,11 @@ def chiama(ruolo, sistema, messaggio, on_azione=None, _sp_out=None):
         cmd = f'claude -p --output-format stream-json --verbose{permessi}'
         prompt = f"{sistema}\n\n{messaggio}"
 
+    # cwd: le chat partono dalla cartella del progetto da investigare (se data e valida),
+    # cosi' i loro Read/Glob raggiungono i file. Se None -> cwd di default (come prima).
+    cwd = PROGETTO_DIR if (PROGETTO_DIR and os.path.isdir(PROGETTO_DIR)) else None
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, shell=True, text=True, encoding="utf-8", bufsize=1)
+        stderr=subprocess.STDOUT, shell=True, text=True, encoding="utf-8", bufsize=1, cwd=cwd)
     sp = azioni_mod.nuovo_stato_parser()
     if _sp_out is not None:
         _sp_out["sp"] = sp

@@ -109,7 +109,25 @@ Senza asse (dopo la valvola): scrivi solo `[ARGOMENTO]` e la domanda, niente blo
 Regola d'oro: o scrivi ENTRAMBE le lenti, o NESSUNA. Una lente spaiata è uno stato illegale —
 il motore la segnala come anomalia e parte senza lenti.
 
-### 2bis. Come trovare e scegliere l'handoff (solo strada handoff)
+### 2quater. Directory del progetto da investigare (cwd delle due chat)
+Perché le due chat possano LEGGERE i file del progetto (codice, report), devono partire dalla
+sua cartella. Chiedi la directory **una volta per conversazione** e scrivila in
+`bin/progetto.txt` (una riga: il percorso assoluto, oppure la parola `nessuna`).
+
+Regole:
+- **Se l'handoff contiene già il percorso del progetto** (es. "Repo locale: C:\\..."),
+  PROPONILO in automatico: *"Faccio investigare le chat in `C:\\...`? (sì / altro percorso /
+  nessuna)"*. L'utente conferma, non riscrive.
+- **Domanda diretta senza percorso noto** → chiedi: *"Qual è la cartella del progetto da far
+  investigare alle due chat? (incolla il percorso, o scrivi 'nessuna' per un dibattito teorico
+  senza codice)"*.
+- **`nessuna`** (o dibattito teorico) → scrivi `nessuna` in `bin/progetto.txt`: le chat partono
+  senza cwd, come prima.
+- **NON richiederla se è già nota**: il motore ricorda la cartella in `sessioni-<id>.json`. Se
+  in un dibattito precedente di QUESTA conversazione è già stata scelta, non chiederla di nuovo
+  (puoi verificarlo: se esiste `bin/progetto.txt` o la conversazione l'ha già fissata, salta).
+- Scrivi solo un percorso che esiste; se l'utente ne dà uno sbagliato, il motore lo ignora e
+  riparte senza cwd — meglio richiederlo.
 Regola di base: **l'handoff si cerca nella cartella di lavoro corrente; se è in un ambiente
 personalizzato, l'utente indica il percorso.** Mai scansionare l'intero disco.
 

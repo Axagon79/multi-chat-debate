@@ -21,5 +21,6 @@ live.log
 pers.log
 bin/handoff.txt
 bin/argomento.txt
+bin/progetto.txt
 bin/sessioni.json
 bin/sessioni-*.json
