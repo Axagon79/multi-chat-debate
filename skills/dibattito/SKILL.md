@@ -51,7 +51,12 @@ personalizzato, l'utente indica il percorso.** Mai scansionare l'intero disco.
 2. **Trovato esattamente uno** → leggine l'inizio e presenta un **mini-riassunto** (2-3 righe:
    progetto + obiettivo + stato), poi chiedi: *"Uso questo handoff?"*.
    - **Sì** → scrivi `bin/handoff.txt` con il testo completo e prosegui al §3.
-   - **No** → chiedi: *"In quale cartella cerco l'handoff che vuoi?"* e vai al punto 4.
+   - **No** → NON passare in automatico alla domanda a mano. Offri **esplicitamente le due
+     strade** e aspetta la scelta, chiedendo testualmente:
+     > Vuoi indicare un altro percorso dove cercare l'handoff, oppure preferisci scrivere
+     > direttamente la domanda da dibattere (senza handoff)?
+     - se indica un percorso → vai al punto 4;
+     - se preferisce la domanda a mano → strada argomento (scrivi `bin/argomento.txt`).
 3. **Trovati più di uno** nella cartella corrente → **elencali tutti** col percorso e un
    mini-riassunto ciascuno (numerati), poi chiedi quale usare. Scelto → conferma e scrivi.
 4. **Nella cartella indicata dall'utente** applica la STESSA logica:
