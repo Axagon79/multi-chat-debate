@@ -64,7 +64,50 @@ cancella sia `bin/handoff.txt` sia `bin/argomento.txt` se presenti, poi scrivi.
   scelto. Il motore lo userà sia come argomento sia come contesto delle tre chat.
   Procedura di scelta (vedi §2bis).
 - **Strada argomento a mano** — l'utente ha scritto la domanda:
-  scrivi in `bin/argomento.txt` la domanda dell'utente (testo semplice, una o più righe).
+  scrivi in `bin/argomento.txt` usando il FORMATO LENTI qui sotto (§2ter), che include
+  l'argomento ed eventualmente la coppia di lenti che conii tu.
+
+### 2ter. Conia le LENTI prima di scrivere (dissenso forzato)
+Due AI identiche tendono a convergere in fretta su un accordo di facciata. Per evitarlo, tu
+(coordinatore) assegni una **tensione di partenza**: due angoli opposti ma pertinenti, uno per
+chat. Non è un ruolo fisso, è solo "da dove ciascuna inizia a mordere".
+
+**Conia la coppia SULLA DOMANDA SPECIFICA — mai lenti preconfezionate.** Non esiste una coppia
+fissa ("sempre semplice vs robusto"). Guardi *questa* domanda e trovi l'asse di tensione suo:
+- bug → "il problema è nei dati" vs "il problema è nella logica";
+- scelta architetturale → "soluzione più semplice da mantenere" vs "più robusta a lungo termine";
+- prodotto → "ottimizza per chi inizia" vs "ottimizza per l'utente esperto";
+- ...e così via. L'asse deve calzare alla domanda, o le chat partono storte.
+
+**LENTE-1 = la lente scomoda / minoritaria** (quella meno ovvia, o controcorrente): sarà lei ad
+attaccare per prima. LENTE-2 = l'altra.
+
+**VALVOLA — quando NON c'è un asse di tensione reale.** Alcune domande non hanno due lati veri.
+In quel caso NON inventare una tensione finta. Ma l'uscita deve **costare**: prima di rinunciare
+alle lenti, DEVI aver tentato esplicitamente almeno 3 assi e dichiarare, in chat all'utente,
+quali hai provato e perché ciascuno non si applica a questa domanda. Esempio del formato dovuto:
+> Non conio lenti: ho cercato un asse su (1) semplicità/robustezza — non si applica perché…;
+> (2) breve/lungo termine — perché…; (3) dati/logica — perché…. Nessuno regge su questa domanda.
+Quei tre assi sono ESEMPI del *tipo* di ricerca, non una checklist da spuntare: cerca l'asse
+pertinente a QUESTA domanda, e se quello giusto non è tra i tre, devi averlo cercato lo stesso.
+La valvola costa perché la ricerca è vera, non perché elenchi tre voci fisse.
+Solo dopo questa dichiarazione (più lunga del caso normale: è voluto, così non diventa
+scorciatoia) scrivi `argomento.txt` con il SOLO `[ARGOMENTO]`, senza lenti — il motore degrada
+da sé a un dibattito senza lenti.
+
+**FORMATO da scrivere in `bin/argomento.txt`** (marcatori ciascuno su riga propria, esatti —
+il motore li parsa così; un marcatore storto = lenti ignorate):
+```
+[ARGOMENTO]
+<la domanda, una o più righe>
+[LENTE-1]
+<la lente scomoda/minoritaria — attacca per prima>
+[LENTE-2]
+<l'altra lente>
+```
+Senza asse (dopo la valvola): scrivi solo `[ARGOMENTO]` e la domanda, niente blocchi lente.
+Regola d'oro: o scrivi ENTRAMBE le lenti, o NESSUNA. Una lente spaiata è uno stato illegale —
+il motore la segnala come anomalia e parte senza lenti.
 
 ### 2bis. Come trovare e scegliere l'handoff (solo strada handoff)
 Regola di base: **l'handoff si cerca nella cartella di lavoro corrente; se è in un ambiente
@@ -100,12 +143,14 @@ Esegui con Bash (run_in_background):
 ```
 python -u dibattito_persistente.py
 ```
-Lo script: apre la finestrella live (l'utente vede le due AI dibattere), fa girare il dibattito tra CHAT-1 e CHAT-2 — due pari con lo stesso ruolo (ognuna propone e critica) — con protocollo timbri, e quando convergono ([DISCUSSIONE CHIUSA]) scrive tutto in `dibattito.json`.
-
-> NOTA: questo script ha già un suo "giudice" interno via `claude -p`. Per la versione operativa, IGNORA quel verdetto interno: il vero giudice sei TU (vedi punto 5). Va bene lasciarlo girare.
+Lo script: apre la finestrella live (l'utente vede le due AI dibattere), fa girare il dibattito tra CHAT-1 e CHAT-2 — due pari con lo stesso ruolo (ognuna propone e critica) — con protocollo timbri, e quando convergono ([DISCUSSIONE CHIUSA]) scrive tutto in `dibattito.json`. Il motore NON ha un giudice interno: il giudice sei TU (punto 5).
 
 ### 4. Attendi e leggi il risultato
-Aspetta che `dibattito.json` contenga `"stato": "chiusa"` (o che lo script segnali la fine). Poi leggi `dibattito.json`: contiene `argomento` e `turni` (il dibattito completo).
+Aspetta che `dibattito.json` contenga `"stato": "chiusa"` (o che lo script segnali la fine). Poi leggi `dibattito.json`. Oltre a `argomento` e `turni` (il dibattito completo), guarda due campi che il motore espone e di cui DEVI tener conto:
+- **`esito_chiusura`**: come si è chiuso il confronto. `{"tipo": "disaccordo", "oggetto": ...}` = avevano divergito su quell'oggetto e poi convergono; `{"tipo": "convergenza", ...}` = erano d'accordo da subito, con quel motivo; `{"tipo": "ambiguo", ...}` = **anomalia**: hanno dichiarato sia disaccordo sia convergenza (confronto confuso). Se è `ambiguo`, segnalalo all'utente come cautela.
+- **`nota_lenti`** (se presente): le lenti che avevi coniato NON sono arrivate ai dibattenti (lente spaiata). Il dibattito è partito senza tensione: tienine conto e, se serve, segnalalo.
+
+(Il FORMATO con cui presenti il verdetto all'utente lo definiamo a parte: qui basta che leggi e tieni conto di questi campi.)
 
 ### 5. Dai il TUO verdetto (sei il giudice vero)
 Leggi tutto il dibattito e **rispondi DIRETTAMENTE alla domanda iniziale** dell'utente:

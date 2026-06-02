@@ -11,6 +11,7 @@
 
 import os, json, subprocess, threading, http.server, socketserver, functools, time, webbrowser
 from datetime import datetime
+from dissenso import chiusura_accettabile, estrai_timbro, leggi_argomento_e_lenti  # dissenso forzato (B1+B2) + lenti
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 JSON_FILE = os.path.join(QUI, "dibattito.json")
@@ -45,25 +46,26 @@ ARGOMENTO_DEFAULT = (
 )
 
 def leggi_contesto():
-    """Decide l'argomento e l'eventuale contesto handoff leggendo i file scritti
-    dalla skill. Precedenza: handoff.txt vince su argomento.txt. Se nessuno esiste,
-    si parte sul default (lancio diretto / test). Il motore NON legge mai HANDOFF.md
-    da sé: l'handoff entra solo se la skill ha scritto handoff.txt (post /handoff:resume).
-    Ritorna (argomento, contesto_handoff_o_None)."""
+    """Decide argomento, contesto handoff e lenti leggendo i file scritti dalla skill.
+    Precedenza: handoff.txt vince su argomento.txt. Se nessuno esiste, default (test).
+    Il motore NON legge mai HANDOFF.md da sé: l'handoff entra solo via handoff.txt.
+    Le lenti (C-seme) stanno SOLO in argomento.txt (l'handoff è testo puro -> niente
+    lenti). Ritorna (argomento, contesto_handoff_o_None, lente1, lente2, nota_anomalia)."""
     if os.path.exists(HANDOFF_FILE):
         with open(HANDOFF_FILE, encoding="utf-8") as f:
             testo = f.read().strip()
         if testo:
-            # In modalità handoff l'argomento del dibattito È il contenuto dell'handoff.
-            return testo, testo
+            # handoff = testo puro: è argomento e contesto, nessuna lente.
+            return testo, testo, None, None, None
     if os.path.exists(ARGOMENTO_FILE):
         with open(ARGOMENTO_FILE, encoding="utf-8") as f:
             testo = f.read().strip()
         if testo:
-            return testo, None
-    return ARGOMENTO_DEFAULT, None
+            arg, l1, l2, nota = leggi_argomento_e_lenti(testo)
+            return arg, None, l1, l2, nota
+    return ARGOMENTO_DEFAULT, None, None, None, None
 
-ARGOMENTO, CONTESTO_HANDOFF = leggi_contesto()
+ARGOMENTO, CONTESTO_HANDOFF, LENTE_1, LENTE_2, NOTA_LENTI = leggi_contesto()
 
 def leggi_permessi():
     """Legge gli strumenti/comandi attivi da permessi.txt (le righe non commentate).
@@ -88,10 +90,42 @@ def leggi_permessi():
 PERMESSI = leggi_permessi()
 MAX_TURNI = 6
 
-REGOLE = ("REGOLE: rispondi in 2-4 frasi nel merito. Alla fine, su riga a parte, "
-    "il timbro [DISCUSSIONE APERTA] o [DISCUSSIONE CHIUSA], preceduto da 'Consideri "
-    "questa discussione chiusa o aperta?'. Se l'altro ha proposto di chiudere e sei "
-    "d'accordo, metti direttamente [DISCUSSIONE CHIUSA].")
+REGOLE = (
+    "REGOLE DEL CONFRONTO.\n"
+    "Rispondi in 2-4 frasi, sempre nel merito. Puoi LEGGERE e INVESTIGARE per portare "
+    "fatti reali (file, codice, git log/diff/status): se citi qualcosa, dillo solo se "
+    "l'hai davvero letto. NON puoi scrivere, modificare, creare, cancellare, eseguire "
+    "comandi che cambiano qualcosa, né fare commit: il tuo compito è proporre e "
+    "analizzare, mai operare. La decisione e le azioni restano all'umano.\n"
+    "\n"
+    "CHIUSURA. Alla fine di ogni messaggio metti, su riga a parte, 'Consideri questa "
+    "discussione chiusa o aperta?' seguito dal timbro [DISCUSSIONE APERTA] finché il "
+    "confronto continua. Per CHIUDERE non basta [DISCUSSIONE CHIUSA]: devi prima "
+    "dichiarare, su una sola riga, UNO di questi due timbri, con l'oggetto OBBLIGATORIO "
+    "tra i due punti e la parentesi:\n"
+    "  [DISACCORDO REGISTRATO: <su cosa avete davvero divergito>]\n"
+    "  [CONVERGENZA GENUINA: <perché eravate d'accordo da subito, davvero>]\n"
+    "e SOLO dopo, sulla riga seguente, [DISCUSSIONE CHIUSA].\n"
+    "\n"
+    "ESEMPIO di una chiusura corretta (le ultime righe del tuo messaggio):\n"
+    "  ...il tuo ultimo argomento nel merito.\n"
+    "  Consideri questa discussione chiusa o aperta?\n"
+    "  [DISACCORDO REGISTRATO: se il fix va nei dati o nella logica, scelto la logica]\n"
+    "  [DISCUSSIONE CHIUSA]\n"
+    "(con CONVERGENZA GENUINA è identico, cambia solo il primo timbro.)\n"
+    "\n"
+    "Perché esiste: quel timbro non è burocrazia. È la prova che il coordinatore e "
+    "l'umano leggeranno per capire se il confronto è stato vero o di facciata. Un "
+    "disaccordo finto o una convergenza pigra si vedono lì. Sii onesto sull'oggetto.\n"
+    "\n"
+    "VINCOLI (il moderatore li fa rispettare, se li violi ti rimanda al confronto):\n"
+    "- Niente chiusura prima che OGNUNO dei due abbia parlato almeno 2 volte: serve "
+    "vero botta e risposta, non una prima impressione.\n"
+    "- Il timbro d'uscita sta TUTTO su una riga sola.\n"
+    "- L'oggetto del timbro non deve contenere il carattere ']' (chiuderebbe il timbro "
+    "prima della fine): riformulalo senza quella parentesi.\n"
+    "- Timbro senza oggetto = invalido, non chiude. Se provi a chiudere senza questi "
+    "requisiti, la chiusura viene rifiutata e devi continuare il confronto.")
 
 # Se la skill ha caricato un handoff, lo anteponiamo ai prompt di sistema delle due
 # chat (e del giudice, più sotto) così alla NASCITA conoscono già il contesto progetto.
@@ -109,33 +143,73 @@ RUOLO_PARI = (
     "attacco: porti la TUA posizione migliore E allo stesso tempo cerchi i punti deboli "
     "di quella dell'altra. Cambi idea solo se davvero convinto da un argomento valido, "
     "non per cortesia; se resti convinto, tieni il punto e spiega perché. L'obiettivo "
-    "non è vincere ma far emergere la risposta migliore. " + REGOLE)
-SISTEMA_1 = PREFISSO_CONTESTO + "Sei CHAT-1, " + RUOLO_PARI
-SISTEMA_2 = PREFISSO_CONTESTO + "Sei CHAT-2, " + RUOLO_PARI
+    "non è vincere ma far emergere la risposta migliore. ")
 
-stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None}
+# Il prompt di sistema è composto da BLOCCHI DISTINTI e separabili, non da un'unica
+# stringa fusa. Ogni blocco fa UN lavoro e non interferisce con gli altri:
+#   - PREFISSO_CONTESTO : contesto handoff (se c'è);
+#   - RUOLO_PARI        : sei un pari, proponi e critica;
+#   - blocco LENTE      : "da dove mordi" (angolo di partenza). Additivo, OPZIONALE.
+#                         NON tocca la chiusura: dice da dove parti, non quando chiudi.
+#   - REGOLE            : protocollo dei timbri / chiusura. Blocco a sé, sempre presente.
+# La lente arriva a runtime (dipende dall'alternanza), perciò il prompt si compone qui.
+def blocco_lente(lente):
+    if not lente:
+        return ""
+    return ("ANGOLO DI PARTENZA (solo da dove inizi a ragionare, non un ruolo fisso né una "
+            "regola di chiusura): " + lente.strip() + " Difendi questo angolo con onestà, "
+            "ma abbandonalo se l'altra posizione si rivela migliore. ")
 
-def carica_sessioni():
-    """Rilegge i session_id salvati da dibattiti precedenti. Così CHAT-1 e CHAT-2
-    NON ripartono da zero a ogni lancio: vengono riprese con --resume e ricordano
-    i dibattiti passati. Il processo può morire: la memoria vive nel file (e dentro
-    Claude). Se il file non c'è o è illeggibile, si parte con chat nuove."""
+def prompt_sistema(nome_chat, lente):
+    """Compone il prompt di sistema unendo i blocchi distinti. La lente sta in mezzo,
+    separata da RUOLO_PARI e da REGOLE: l'angolo di partenza non puo' indebolire il
+    protocollo di chiusura."""
+    return (PREFISSO_CONTESTO
+            + f"Sei {nome_chat}, " + RUOLO_PARI
+            + blocco_lente(lente)
+            + REGOLE)
+
+stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None}
+
+def carica_persistente():
+    """Rilegge da SESSIONI_FILE due cose, che condividono ciclo di vita:
+      - sessioni: {ruolo -> session_id}, così CHAT-1/CHAT-2 non ripartono da zero (--resume);
+      - attaccante_corrente: chi riceve LENTE-1 (e quindi apre) nel prossimo dibattito con
+        lenti. Alterna tra dibattiti per non far sedimentare un ruolo fisso (alternanza B).
+    Formato nuovo: {"sessioni": {...}, "attaccante_corrente": "c1"}.
+    Discriminante di formato = PRESENZA della chiave "sessioni" (non l'assenza del flag).
+    Vecchio formato piatto {ruolo: sid} -> migrato IN MEMORIA, flag default "c1".
+    NON scrive nulla: la migrazione su disco avviene alla prima salva_persistente()
+    (unica porta di scrittura). File assente/illeggibile -> nessuna sessione, flag "c1"."""
     try:
         with open(SESSIONI_FILE, encoding="utf-8") as f:
-            return json.load(f)
+            d = json.load(f)
     except Exception:
-        return {}
+        return {}, "c1"
+    if isinstance(d, dict) and "sessioni" in d:        # formato NUOVO
+        sess = d.get("sessioni")
+        att = d.get("attaccante_corrente")             # può mancare -> default c1
+        return (sess if isinstance(sess, dict) else {}), ("c2" if att == "c2" else "c1")
+    if isinstance(d, dict):                            # formato VECCHIO piatto {ruolo: sid}
+        return d, "c1"                                 # migrazione in memoria, default c1
+    return {}, "c1"
 
-def salva_sessioni():
-    """Scrive su disco i session_id correnti, così sopravvivono alla morte del
-    processo e il prossimo dibattito riprende le stesse chat."""
+def salva_persistente():
+    """UNICA porta di scrittura di SESSIONI_FILE. Scrive sessioni E attaccante_corrente
+    INSIEME (condividono ciclo di vita) e in modo ATOMICO (temp + os.replace): se il
+    processo muore a metà, il file vecchio resta intatto, non troncato — proteggo i
+    session_id veri che servono al --resume. Migrazione e salvataggio normale passano
+    entrambi da qui: una sola porta, un solo livello di sicurezza."""
+    tmp = SESSIONI_FILE + ".tmp"
     try:
-        with open(SESSIONI_FILE, "w", encoding="utf-8") as f:
-            json.dump(sessioni, f, ensure_ascii=False)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"sessioni": sessioni, "attaccante_corrente": attaccante_corrente},
+                      f, ensure_ascii=False)
+        os.replace(tmp, SESSIONI_FILE)   # atomico: o il file nuovo intero, o il vecchio intatto
     except Exception as e:
-        print(f"[persistente] attenzione: non ho salvato le sessioni ({e})")
+        print(f"[persistente] attenzione: non ho salvato lo stato ({e})")
 
-sessioni = carica_sessioni()  # ruolo -> session_id (ripreso dai dibattiti precedenti)
+sessioni, attaccante_corrente = carica_persistente()
 
 def salva():
     with open(JSON_FILE, "w", encoding="utf-8") as f:
@@ -195,12 +269,19 @@ def chiama(ruolo, sistema, messaggio):
     else:
         cmd = f'claude -p --output-format json{permessi}'
         prompt = f"{sistema}\n\n{messaggio}"
-    out = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-        timeout=120, shell=True, encoding="utf-8")
+    # 300s (non 120): una chat che INVESTIGA davvero (apre file, fa ricerche) supera
+    # facilmente i 2 minuti. Se sfora, NON facciamo crashare il dibattito: ritorniamo
+    # un sentinella di timeout (testo None) che il loop tratta come "la chat non ha
+    # parlato" -> niente turno, niente conteggio, flag fermo, anomalia registrata.
+    try:
+        out = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
+            timeout=300, shell=True, encoding="utf-8")
+    except subprocess.TimeoutExpired:
+        return None, sessioni.get(ruolo)
     try:
         data = json.loads(out.stdout)
         sessioni[ruolo] = data.get("session_id", sessioni.get(ruolo))
-        salva_sessioni()  # persisto subito: il ricordo sopravvive alla morte del processo
+        salva_persistente()  # persisto subito: il ricordo sopravvive alla morte del processo
         return data.get("result", "").strip(), sessioni[ruolo]
     except Exception:
         return out.stdout.strip() or f"(errore: {out.stderr[:150]})", sessioni.get(ruolo)
@@ -211,35 +292,114 @@ def pulisci(t):
     return t.replace("[DISCUSSIONE CHIUSA]","").replace("[DISCUSSIONE APERTA]","").strip()
 
 def main():
-    stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None}); salva()
+    stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None}); salva()
     avvia_server(); time.sleep(0.3)
     apri_popup(f"http://localhost:{PORTA}/dibattito.html")
     print("[persistente] finestrella aperta. Inizio dibattito (chat persistenti)...\n")
 
+    global attaccante_corrente
+    # --- Triangolo lente -> ordine -> etichetta (alternanza B) ---------------
+    # Le etichette c1/c2 restano FISSE (conta_interventi non si tocca). Cambia solo CHI
+    # riceve LENTE-1 (la scomoda) e quindi APRE: l'attaccante. Con lenti alterna tra
+    # dibattiti (attaccante_corrente); senza lenti, ordine default fisso c1->c2 (non c'è
+    # un attaccante da ruotare). Chi riceve LENTE-1 è anche chi parla per primo: lente,
+    # ordine ed etichetta restano la STESSA entità coerente.
+    con_lenti = bool(LENTE_1 and LENTE_2)
+    if con_lenti:
+        attaccante = attaccante_corrente            # 'c1' o 'c2', alternato dai dibattiti
+        difensore = "c2" if attaccante == "c1" else "c1"
+        lente_di = {attaccante: LENTE_1, difensore: LENTE_2}
+        ordine = [attaccante, difensore]            # LENTE-1 (scomoda) apre
+    else:
+        attaccante = None
+        lente_di = {"c1": None, "c2": None}
+        ordine = ["c1", "c2"]                        # default fisso, nessuna lente
+    nome = {"c1": "CHAT-1", "c2": "CHAT-2"}
+    sistema_di = {l: prompt_sistema(nome[l], lente_di[l]) for l in ("c1", "c2")}
+
+    if NOTA_LENTI:
+        # lente spaiata: segnalo nello stream cosi' la chat-3 sa che non sono arrivate
+        print(f"[persistente] NOTA lenti: {NOTA_LENTI}")
+        stato["nota_lenti"] = NOTA_LENTI; salva()
+
     ultimo = f"ARGOMENTO DEL DIBATTITO:\n{ARGOMENTO}\n\nApri tu il dibattito col tuo primo intervento."
-    ruoli = [("c1", SISTEMA_1), ("c2", SISTEMA_2)]
     chiuso = False
+    esito_chiusura = None  # timbro che ha sbloccato la chiusura, esposto poi alla chat-3
     for i in range(MAX_TURNI):
-        lato, sistema = ruoli[i % 2]
+        lato = ordine[i % 2]
+        sistema = sistema_di[lato]
         stato["typing"] = lato; salva()
         print(f"--- turno {i+1}: {lato} ({datetime.now():%H:%M:%S})")
         risposta, sid = chiama(lato, sistema, ultimo)
+
+        # TIMEOUT: la chat non ha risposto in tempo -> NON ha parlato. Non accodo il turno
+        # (conta_interventi non deve contarlo: il pavimento 2-turni resta vero), non faccio
+        # girare il flag (confronto non concluso, come MAX_TURNI senza chiusura), e registro
+        # un'anomalia visibile per la chat-3. Poi interrompo il dibattito con grazia.
+        if risposta is None:
+            nota = (f"timeout: {lato} non ha risposto entro il limite. Probabilmente stava "
+                    f"investigando troppo a lungo. Il dibattito si è interrotto qui, non si è "
+                    f"concluso: valutalo come incompleto.")
+            print(f"[persistente] ANOMALIA {nota}")
+            stato["typing"] = None; stato["stato"] = "interrotto"; stato["nota_timeout"] = nota
+            salva()
+            break
+
         tb = timbro(risposta)
         stato["turni"].append({"lato": lato, "testo": pulisci(risposta), "timbro": tb})
         stato["typing"] = None
-        if "CHIUSA" in tb: stato["stato"] = "chiusa"; chiuso = True
+
+        # DISSENSO FORZATO: una [DISCUSSIONE CHIUSA] è accettata SOLO se c'è stato
+        # abbastanza attrito (>=2 interventi per lato) E un timbro d'uscita con oggetto
+        # ([DISACCORDO REGISTRATO:...] o [CONVERGENZA GENUINA:...]). Altrimenti la
+        # chiusura è RIFIUTATA e la chat va rimandata al confronto con la RAGIONE
+        # esplicita (rifiuto parlante), per non andare in loop di chiusure mute.
+        rifiuto = None
+        if "CHIUSA" in tb:
+            ok_chiudi, motivo = chiusura_accettabile(stato["turni"], risposta)
+            if ok_chiudi:
+                stato["stato"] = "chiusa"; chiuso = True
+                esito_chiusura = estrai_timbro(risposta)
+                print(f"   [chiusura ACCETTATA] {motivo}")
+                # ALTERNANZA B: il flag avanza SOLO alla chiusura legittima (confronto
+                # reale concluso), non alla partenza. E si persiste QUI, nello stesso
+                # punto e con la stessa unica porta atomica dei session_id: flag e file
+                # si muovono insieme. Solo con lenti (senza, non c'è attaccante da ruotare).
+                if con_lenti:
+                    attaccante_corrente = "c2" if attaccante_corrente == "c1" else "c1"
+                    salva_persistente()
+            else:
+                # annullo il timbro di chiusura nel turno appena salvato
+                stato["turni"][-1]["timbro"] = "[DISCUSSIONE APERTA]"
+                rifiuto = motivo
+                print(f"   [chiusura RIFIUTATA] {motivo}")
         salva()
         print(f"{lato}: {pulisci(risposta)[:110]}...\n")
-        # all'altro passo SOLO l'ultimo messaggio (lui ricorda gia' il resto)
-        ultimo = f"L'altro ha appena detto:\n\n{risposta}\n\nRibatti (col timbro finale)."
+
+        # messaggio per l'altro: di norma solo l'ultimo intervento (ricorda il resto).
+        if rifiuto:
+            ultimo = (f"L'altro ha appena detto:\n\n{risposta}\n\n"
+                      f"⚠️ CHIUSURA RIFIUTATA dal moderatore: {rifiuto}.\n"
+                      f"Il confronto NON è finito: continua nel merito. Non scrivere "
+                      f"[DISCUSSIONE CHIUSA] finché non avrete almeno 2 interventi per "
+                      f"lato E un timbro [DISACCORDO REGISTRATO: oggetto] o "
+                      f"[CONVERGENZA GENUINA: oggetto] su una sola riga.")
+        else:
+            ultimo = f"L'altro ha appena detto:\n\n{risposta}\n\nRibatti (col timbro finale)."
         if chiuso: break
+
+    # esito del dibattito esposto alla chat-3 (verdetto): tipo di chiusura + oggetto
+    stato["esito_chiusura"] = esito_chiusura
 
     # NIENTE giudice interno: il giudice è la chat operativa (l'estensione), che
     # legge dibattito.json e dà il verdetto nella conversazione con l'utente.
-    # Aprire qui una terza sessione `claude -p` sprecava token per un verdetto poi
-    # ignorato dalla skill. Il motore si limita a chiudere e tenere viva la finestra.
-    stato["typing"] = None; stato["stato"] = "chiusa"; salva()
-    print(f"\n[persistente] dibattito chiuso. Il verdetto lo dà la chat operativa.")
+    # Il motore si limita a chiudere e tenere viva la finestra. NON sovrascrivo lo
+    # stato se il dibattito è stato 'interrotto' (timeout): resterebbe un falso 'chiusa'.
+    stato["typing"] = None
+    if stato["stato"] != "interrotto":
+        stato["stato"] = "chiusa"
+    salva()
+    print(f"\n[persistente] dibattito terminato (stato: {stato['stato']}). Il verdetto lo dà la chat operativa.")
     print(f"[persistente] sessioni vive: {sessioni}")
     print("[persistente] finestra attiva. Ctrl+C per chiudere.")
     try:
