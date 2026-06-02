@@ -23,6 +23,11 @@ PERMESSI_FILE = os.path.join(QUI, "permessi.txt")    # strumenti/comandi che le 
 PROGETTO_FILE = os.path.join(QUI, "progetto.txt")    # cartella del progetto da investigare (cwd), scritta dalla skill
 CONTESTO_FILE = os.path.join(QUI, "contesto.txt")    # quadro completo (taccuino assemblato dalla chat-3), passato SEMPRE alle due chat
 
+def _slug_sess():
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    return "".join(c for c in sid if c.isalnum() or c in "-_") or "locale"
+ARCHIVIO_DIR = os.path.join(QUI, f"dibattiti-{_slug_sess()}")  # archivio per-conversazione (un .md per dibattito)
+
 # Memoria di CHAT-1/CHAT-2 LEGATA alla chat-3 (l'estensione) che lancia il dibattito.
 # Claude Code espone l'id della chat-3 in CLAUDE_CODE_SESSION_ID: usiamo un file di
 # memoria per ciascuna chat-3, così:
@@ -347,6 +352,36 @@ def timbro(t):
 def pulisci(t):
     return t.replace("[DISCUSSIONE CHIUSA]","").replace("[DISCUSSIONE APERTA]","").strip()
 
+def archivia_dibattito():
+    """Salva il dibattito appena concluso come .md LEGGIBILE in ARCHIVIO_DIR (per
+    conversazione), cosi' l'utente puo' rileggerlo con calma anche dopo che la finestra si
+    chiude e senza che venga sovrascritto dal prossimo. Nome file: data_ora_argomento.
+    E' testo leggero (pochi KB), nessun limite. Non solleva: l'archiviazione non deve mai
+    far fallire il dibattito."""
+    try:
+        os.makedirs(ARCHIVIO_DIR, exist_ok=True)
+        ts = datetime.now().strftime("%Y-%m-%d_%H%M")
+        # slug dell'argomento per il nome file (corto, solo caratteri sicuri)
+        base = "".join(c if (c.isalnum() or c in " -_") else " " for c in (ARGOMENTO or "dibattito"))
+        slug = "-".join(base.split())[:40] or "dibattito"
+        path = os.path.join(ARCHIVIO_DIR, f"{ts}_{slug}.md")
+        nomi = {"c1": "CHAT-1", "c2": "CHAT-2"}
+        righe = [f"# Dibattito — {ts}", "", f"**Argomento:** {ARGOMENTO}", ""]
+        if stato.get("esito_chiusura"):
+            e = stato["esito_chiusura"]
+            righe += [f"**Esito:** {e.get('tipo','?')} — {e.get('oggetto','')}", ""]
+        if stato.get("nota_timeout"):
+            righe += [f"**Nota:** {stato['nota_timeout']}", ""]
+        righe += ["---", ""]
+        for t in stato.get("turni", []):
+            righe += [f"### {nomi.get(t['lato'], t['lato'])}", t.get("testo", ""), ""]
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(righe))
+        return path
+    except Exception as e:
+        print(f"[persistente] attenzione: non ho archiviato il dibattito ({e})")
+        return None
+
 def main():
     global attaccante_corrente, COSTO_TOTALE, TOKEN_TOTALE
     # parziale azzerato per il nuovo dibattito; il generale mostra il totale gia' accumulato
@@ -493,14 +528,23 @@ def main():
     stato["typing"] = None
     if stato["stato"] != "interrotto":
         stato["stato"] = "chiusa"
+
+    # archivio leggibile (per rileggere dopo, senza essere sovrascritto)
+    archivio = archivia_dibattito()
+    if archivio:
+        stato["archivio"] = archivio   # la finestra/chat-3 puo' mostrare DOVE si trova
     salva()
-    print(f"\n[persistente] dibattito terminato (stato: {stato['stato']}). Il verdetto lo dà la chat operativa.")
-    print(f"[persistente] sessioni vive: {sessioni}")
-    print("[persistente] finestra attiva. Ctrl+C per chiudere.")
-    try:
-        while True: time.sleep(1)
-    except KeyboardInterrupt:
-        print("\n[persistente] chiuso.")
+
+    print(f"\n[persistente] dibattito terminato (stato: {stato['stato']}).")
+    if archivio:
+        print(f"[persistente] archiviato in: {archivio}")
+    # NON resto appeso con un while: il motore TERMINA, cosi' la chat-3 (che ha lanciato
+    # questo task in background agganciato) riceve la notifica di completamento e si
+    # RISVEGLIA da sola per dare il verdetto. La finestra fa in tempo a chiudersi da sola
+    # (auto-chiusura lato HTML); le do un margine prima di spegnere il mini-server.
+    print("[persistente] chiudo tra poco; il verdetto lo dà la chat operativa.")
+    time.sleep(12)
+    print("[persistente] fine.")
 
 if __name__ == "__main__":
     try: main()

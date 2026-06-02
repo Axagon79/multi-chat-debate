@@ -128,13 +128,12 @@ function render(d) {
   // così hai tutto il tempo di leggere. Chiuderla non perde nulla: il dibattito è in
   // dibattito.json e la memoria delle chat in sessioni-<id>.json.
   const st = document.getElementById('stato');
-  if (d.stato === 'chiusa') {
-    st.textContent = '✅ Discussione CHIUSA — il verdetto è nella chat (puoi chiudere quando vuoi)';
-    st.className = 'stato chiusa';
-  }
-  else if (d.stato === 'interrotto') {
-    st.textContent = '⚠️ Dibattito interrotto (timeout) — vedi la chat';
-    st.className = 'stato aperta';
+  if (d.stato === 'chiusa' || d.stato === 'interrotto') {
+    st.textContent = (d.stato === 'chiusa')
+      ? '✅ Discussione CHIUSA — il verdetto è nella chat'
+      : '⚠️ Dibattito interrotto (timeout) — vedi la chat';
+    st.className = 'stato ' + (d.stato === 'chiusa' ? 'chiusa' : 'aperta');
+    avviaChiusura(d.archivio);   // a fine dibattito la finestra si chiude da sola
   }
   else if (turni.length) { st.textContent = '💬 Discussione in corso…'; st.className = 'stato aperta'; }
   else { st.textContent = ''; }
@@ -151,6 +150,34 @@ function render(d) {
 }
 
 function escapeHtml(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+// A fine dibattito: mostra DOVE è stato salvato (percorso, con bottone copia), fa un
+// countdown e chiude la finestra. Il file resta: lo rileggi quando vuoi (o lo apre la
+// chat-3). window.close() funziona perché la pagina è aperta come app (--app).
+let chiusuraAvviata = false;
+function avviaChiusura(archivio) {
+  if (chiusuraAvviata) return;
+  chiusuraAvviata = true;
+  const ft = document.getElementById('contatori');
+  if (archivio) {
+    const box = document.createElement('div');
+    box.style.cssText = 'flex-basis:100%;margin-top:6px;color:var(--dim)';
+    box.innerHTML = `📁 Dibattito salvato — lo rileggi quando vuoi:<br>` +
+      `<code style="font-size:10px">${escapeHtml(archivio)}</code> ` +
+      `<button id="cp" style="font-size:10px;cursor:pointer">copia percorso</button>`;
+    ft.appendChild(box);
+    const b = document.getElementById('cp');
+    if (b) b.onclick = () => { navigator.clipboard.writeText(archivio); b.textContent = 'copiato ✓'; };
+  }
+  let s = 12;
+  const st = document.getElementById('stato');
+  const base = st.textContent;
+  const t = setInterval(() => {
+    s--;
+    st.textContent = `${base} — chiudo tra ${s}s`;
+    if (s <= 0) { clearInterval(t); window.close(); }
+  }, 1000);
+}
 
 // Chrome ricorda la geometria delle finestre --app e ignora --window-size: forziamo
 // dimensione e POSIZIONE dal lato pagina (permesso sulle finestre --app). Calcoliamo

@@ -237,6 +237,11 @@ aspettare che l'utente ti scriva. Leggi `dibattito.json`. Controlla `stato`:
 Oltre a `argomento` e `turni`, guarda due campi che il motore espone e di cui DEVI tener conto:
 - **`esito_chiusura`**: come si è chiuso il confronto. `{"tipo": "disaccordo", "oggetto": ...}` = avevano divergito su quell'oggetto e poi convergono; `{"tipo": "convergenza", ...}` = erano d'accordo da subito, con quel motivo; `{"tipo": "ambiguo", ...}` = **anomalia**: hanno dichiarato sia disaccordo sia convergenza (confronto confuso). Se è `ambiguo`, segnalalo all'utente come cautela.
 - **`nota_lenti`** (se presente): le lenti che avevi coniato NON sono arrivate ai dibattenti (lente spaiata). Il dibattito è partito senza tensione: tienine conto e, se serve, segnalalo.
+- **`archivio`** (se presente): il percorso del file `.md` dove il dibattito è stato salvato per
+  intero. Dopo il verdetto, **dillo all'utente** con una riga: *"📁 dibattito salvato in `<percorso>`,
+  lo rileggi quando vuoi"*, e offri di aprirlo (col tool `openFile` dell'IDE se connesso, o
+  mostrando il percorso in un blocco di codice copiabile). Se l'utente chiede di rivedere un
+  dibattito, lo leggi da lì o da `dibattito.json`.
 
 (Il FORMATO con cui presenti il verdetto all'utente lo definiamo a parte: qui basta che leggi e tieni conto di questi campi.)
 

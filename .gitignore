@@ -24,5 +24,6 @@ bin/argomento.txt
 bin/progetto.txt
 bin/contesto.txt
 bin/taccuino-*.md
+bin/dibattiti-*/
 bin/sessioni.json
 bin/sessioni-*.json
