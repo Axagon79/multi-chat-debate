@@ -12,6 +12,7 @@
 import os, json, subprocess, threading, http.server, socketserver, functools, time, webbrowser
 from datetime import datetime
 from dissenso import chiusura_accettabile, estrai_timbro, leggi_argomento_e_lenti  # dissenso forzato (B1+B2) + lenti
+import azioni as azioni_mod  # traduzione eventi stream-json -> azioni brevi in diretta
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 JSON_FILE = os.path.join(QUI, "dibattito.json")
@@ -169,7 +170,7 @@ def prompt_sistema(nome_chat, lente):
             + blocco_lente(lente)
             + REGOLE)
 
-stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None}
+stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": []}
 
 def carica_persistente():
     """Rilegge da SESSIONI_FILE due cose, che condividono ciclo di vita:
@@ -259,32 +260,53 @@ def costruisci_permessi():
     tools = " ".join(f'"{t}"' for t in PERMESSI)
     return f' --allowedTools {tools} --permission-mode dontAsk'
 
-def chiama(ruolo, sistema, messaggio):
-    """Se la sessione del ruolo non esiste, la crea (e salva il session_id).
-    Altrimenti la riprende con --resume. Ritorna (testo, session_id)."""
+def chiama(ruolo, sistema, messaggio, on_azione=None, _sp_out=None):
+    """Lancia la chat in STREAMING (stream-json) leggendo gli eventi mentre arrivano,
+    così le AZIONI (sto leggendo X, non trovato Y) si possono mostrare in diretta nella
+    finestrella tramite la callback on_azione(frase). Mantiene tutto il resto identico:
+    --resume se la sessione esiste, permessi (lista bianca), session_id, result finale.
+    Timeout 300s: se sfora, ritorna (None, ...) -> il loop lo tratta come 'non ha parlato'.
+    _sp_out: dict opzionale dove esporre lo stato_parser ({"sp": ...}) così il chiamante
+    può leggere la lista azioni aggiornata dentro on_azione. Ritorna (testo, session_id)."""
     permessi = costruisci_permessi()
     if ruolo in sessioni:
-        cmd = f'claude --resume {sessioni[ruolo]} -p --output-format json{permessi}'
+        cmd = f'claude --resume {sessioni[ruolo]} -p --output-format stream-json --verbose{permessi}'
         prompt = messaggio
     else:
-        cmd = f'claude -p --output-format json{permessi}'
+        cmd = f'claude -p --output-format stream-json --verbose{permessi}'
         prompt = f"{sistema}\n\n{messaggio}"
-    # 300s (non 120): una chat che INVESTIGA davvero (apre file, fa ricerche) supera
-    # facilmente i 2 minuti. Se sfora, NON facciamo crashare il dibattito: ritorniamo
-    # un sentinella di timeout (testo None) che il loop tratta come "la chat non ha
-    # parlato" -> niente turno, niente conteggio, flag fermo, anomalia registrata.
-    try:
-        out = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
-            timeout=300, shell=True, encoding="utf-8")
-    except subprocess.TimeoutExpired:
+
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, shell=True, text=True, encoding="utf-8", bufsize=1)
+    sp = azioni_mod.nuovo_stato_parser()
+    if _sp_out is not None:
+        _sp_out["sp"] = sp
+
+    def _leggi():
+        # legge stdout riga per riga finché il processo non chiude lo stream
+        proc.stdin.write(prompt); proc.stdin.close()
+        for riga in proc.stdout:
+            esito = azioni_mod.processa_riga(riga, sp)
+            if esito and esito[0] == "azione" and on_azione:
+                on_azione(esito[1])          # nuova azione -> mostrala subito
+            elif esito and esito[0] == "esito" and on_azione:
+                on_azione(None)              # un'azione è stata marcata fallita -> refresh
+
+    th = threading.Thread(target=_leggi, daemon=True)
+    th.start()
+    th.join(timeout=300)
+    if th.is_alive():
+        # timeout: la chat non ha finito. Uccido il processo e segnalo 'non ha parlato'.
+        try: proc.kill()
+        except Exception: pass
         return None, sessioni.get(ruolo)
-    try:
-        data = json.loads(out.stdout)
-        sessioni[ruolo] = data.get("session_id", sessioni.get(ruolo))
-        salva_persistente()  # persisto subito: il ricordo sopravvive alla morte del processo
-        return data.get("result", "").strip(), sessioni[ruolo]
-    except Exception:
-        return out.stdout.strip() or f"(errore: {out.stderr[:150]})", sessioni.get(ruolo)
+
+    if sp["result"] is not None:
+        sessioni[ruolo] = sp["session_id"] or sessioni.get(ruolo)
+        salva_persistente()
+        return sp["result"], sessioni[ruolo]
+    # nessun result valido (stream interrotto/anomalo): degrado senza crashare
+    return None, sessioni.get(ruolo)
 
 def timbro(t):
     return "[DISCUSSIONE CHIUSA]" if "[DISCUSSIONE CHIUSA]" in t else ("[DISCUSSIONE APERTA]" if "[DISCUSSIONE APERTA]" in t else "")
@@ -292,7 +314,7 @@ def pulisci(t):
     return t.replace("[DISCUSSIONE CHIUSA]","").replace("[DISCUSSIONE APERTA]","").strip()
 
 def main():
-    stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None}); salva()
+    stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": []}); salva()
     avvia_server(); time.sleep(0.3)
     apri_popup(f"http://localhost:{PORTA}/dibattito.html")
     print("[persistente] finestrella aperta. Inizio dibattito (chat persistenti)...\n")
@@ -328,9 +350,21 @@ def main():
     for i in range(MAX_TURNI):
         lato = ordine[i % 2]
         sistema = sistema_di[lato]
-        stato["typing"] = lato; salva()
+        stato["typing"] = lato
+        stato["azioni_correnti"] = []   # azioni della chat che sta parlando ora (diretta)
+        salva()
         print(f"--- turno {i+1}: {lato} ({datetime.now():%H:%M:%S})")
-        risposta, sid = chiama(lato, sistema, ultimo)
+
+        # callback: ogni volta che la chat fa un'azione (legge/cerca), la mostro SUBITO
+        # nella finestrella scrivendo l'elenco aggiornato in dibattito.json. sp tiene la
+        # lista completa (con eventuali esiti 'non trovato' già marcati).
+        sp_ref = {"sp": None}
+        def on_azione(_frase, _lato=lato):
+            # rileggo lo stato del parser dalla chiusura di chiama via attributo: uso una
+            # lista condivisa aggiornata da processa_riga (sp["azioni"]).
+            stato["azioni_correnti"] = list(sp_ref["sp"]["azioni"]) if sp_ref["sp"] else []
+            salva()
+        risposta, sid = chiama(lato, sistema, ultimo, on_azione=on_azione, _sp_out=sp_ref)
 
         # TIMEOUT: la chat non ha risposto in tempo -> NON ha parlato. Non accodo il turno
         # (conta_interventi non deve contarlo: il pavimento 2-turni resta vero), non faccio
@@ -346,8 +380,11 @@ def main():
             break
 
         tb = timbro(risposta)
-        stato["turni"].append({"lato": lato, "testo": pulisci(risposta), "timbro": tb})
+        azioni_turno = list(sp_ref["sp"]["azioni"]) if sp_ref["sp"] else []
+        stato["turni"].append({"lato": lato, "testo": pulisci(risposta), "timbro": tb,
+                               "azioni": azioni_turno})
         stato["typing"] = None
+        stato["azioni_correnti"] = []   # il turno è finito: le azioni ora vivono nel turno
 
         # DISSENSO FORZATO: una [DISCUSSIONE CHIUSA] è accettata SOLO se c'è stato
         # abbastanza attrito (>=2 interventi per lato) E un timbro d'uscita con oggetto
