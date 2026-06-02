@@ -39,10 +39,7 @@
   }
   .c1 .bolla { background: #15315e; border: 1px solid var(--c1); border-bottom-left-radius: 4px; }
   .c2 .bolla { background: #4a1f3a; border: 1px solid var(--c2); border-bottom-right-radius: 4px; }
-  /* GIUDICE: bolla centrale, dorata, in evidenza */
-  .turno.giudice { align-self: center; max-width: 92%; }
-  .turno.giudice .nome { text-align: center; color: #e3b341; }
-  .giudice .bolla { background: #2b2410; border: 1.5px solid #e3b341; border-radius: 14px; font-size: 14.5px; }
+  /* Nessun giudice nella finestra: il verdetto lo dà la chat operativa (estensione). */
   .timbro { font-size: 11px; margin-top: 6px; font-weight: 700; opacity: .85; }
   /* indicatore "sta scrivendo" */
   .typing { display: flex; align-items: center; gap: 6px; padding: 12px 15px; }
@@ -63,7 +60,7 @@
   <div id="chat"></div>
 
 <script>
-const NOMI = { c1: "🔵 CHAT-1 (Propositiva)", c2: "🟣 CHAT-2 (Avvocato del diavolo)", giudice: "⚖️ GIUDICE — la risposta per te" };
+const NOMI = { c1: "🔵 CHAT-1 (Propositiva)", c2: "🟣 CHAT-2 (Avvocato del diavolo)" };
 
 async function tick() {
   try {
@@ -78,7 +75,7 @@ function render(d) {
   const chat = document.getElementById('chat');
   const turni = d.turni || [];
   // ridisegna solo se cambia il numero di turni o lo stato "typing"
-  const key = turni.length + '|' + (d.typing || '') + '|' + (d.stato || '') + '|' + (d.verdetto ? 'V' : '');
+  const key = turni.length + '|' + (d.typing || '') + '|' + (d.stato || '');
   if (chat.dataset.key === key) return;
   chat.dataset.key = key;
   chat.innerHTML = '';
@@ -99,21 +96,33 @@ function render(d) {
       <div class="bolla typing"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
     chat.appendChild(div);
   }
-  // verdetto del giudice (bolla dorata centrale)
-  if (d.verdetto) {
-    const div = document.createElement('div');
-    div.className = 'turno giudice';
-    div.innerHTML = `<div class="nome">${NOMI.giudice}</div>
-      <div class="bolla">${escapeHtml(d.verdetto)}</div>`;
-    chat.appendChild(div);
-  }
+  // NESSUN verdetto qui: lo dà la chat operativa. La finestra mostra solo il dibattito.
   // stato finale
   const st = document.getElementById('stato');
-  if (d.stato === 'chiusa') { st.textContent = '✅ Discussione CHIUSA — convergenza raggiunta'; st.className = 'stato chiusa'; }
+  if (d.stato === 'chiusa') {
+    st.textContent = '✅ Discussione CHIUSA — il verdetto è nella chat';
+    st.className = 'stato chiusa';
+    avviaChiusura();   // a dibattito finito la finestra si chiude da sola
+  }
   else if (turni.length) { st.textContent = '💬 Discussione in corso…'; st.className = 'stato aperta'; }
   else { st.textContent = ''; }
 
   chat.scrollTop = chat.scrollHeight;
+}
+
+// Chiusura automatica: alla convergenza si lasciano ~8s per leggere, poi si chiude.
+// window.close() funziona perché la pagina è aperta come app (--app) dal motore.
+let chiusuraAvviata = false;
+function avviaChiusura() {
+  if (chiusuraAvviata) return;
+  chiusuraAvviata = true;
+  let s = 8;
+  const st = document.getElementById('stato');
+  const t = setInterval(() => {
+    s--;
+    st.textContent = `✅ Discussione CHIUSA — il verdetto è nella chat (chiudo tra ${s}s)`;
+    if (s <= 0) { clearInterval(t); window.close(); }
+  }, 1000);
 }
 
 function escapeHtml(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }

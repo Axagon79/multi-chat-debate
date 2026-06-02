@@ -89,7 +89,7 @@ def apri_popup(url):
                 r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"]:
         if os.path.exists(exe):
             try:
-                subprocess.Popen([exe, f"--app={url}", "--window-size=460,740", "--window-position=900,70"])
+                subprocess.Popen([exe, f"--app={url}", "--window-size=460,560", "--window-position=900,70"])
                 return
             except Exception: pass
     webbrowser.open(url)
@@ -141,22 +141,12 @@ def main():
         ultimo = f"L'altro ha appena detto:\n\n{risposta}\n\nRibatti (col timbro finale)."
         if chiuso: break
 
-    # CHAT-3 giudice (persistente anche lei): risponde alla DOMANDA iniziale
-    stato["typing"] = "giudice"; salva()
-    storia = "\n\n".join(f"{'CHAT-1' if t['lato']=='c1' else 'CHAT-2'}: {t['testo']}" for t in stato["turni"])
-    prompt_g = (
-        PREFISSO_CONTESTO +
-        "Sei un consulente. Quello sotto NON è un dialogo tra due persone: è il "
-        "ragionamento di UNA persona (l'utente) che si è contraddetta esplorando il "
-        "problema. Ignora i nomi CHAT-1/CHAT-2. RISPONDI DIRETTAMENTE ALLA DOMANDA "
-        "INIZIALE, in 4-6 frasi, parlando all'utente in seconda persona. NON commentare "
-        "il percorso ('hai esplorato bene'...), NON citare le chat. Puoi anche dissentire "
-        "da dove il ragionamento è approdato.\n\n"
-        f"DOMANDA INIZIALE:\n{ARGOMENTO}\n\nRAGIONAMENTO (materiale):\n{storia}\n\nLa tua risposta:"
-    )
-    verdetto, _ = chiama("giudice", "", prompt_g)
-    stato["typing"] = None; stato["verdetto"] = verdetto; salva()
-    print(f"\n⚖️  VERDETTO:\n{verdetto}\n")
+    # NIENTE giudice interno: il giudice è la chat operativa (l'estensione), che
+    # legge dibattito.json e dà il verdetto nella conversazione con l'utente.
+    # Aprire qui una terza sessione `claude -p` sprecava token per un verdetto poi
+    # ignorato dalla skill. Il motore si limita a chiudere e tenere viva la finestra.
+    stato["typing"] = None; stato["stato"] = "chiusa"; salva()
+    print(f"\n[persistente] dibattito chiuso. Il verdetto lo dà la chat operativa.")
     print(f"[persistente] sessioni vive: {sessioni}")
     print("[persistente] finestra attiva. Ctrl+C per chiudere.")
     try:
