@@ -7,14 +7,23 @@ description: Fai dibattere due AI pari (stesso ruolo: ognuna propone e critica) 
 
 Sei la **chat operativa** (la Chat-3). Quando questa skill parte, NON dibatti tu: orchestri un dibattito tra due AI pari in background, poi lo leggi e dai il TUO verdetto all'utente. Sei l'unica che può operare (toccare codice, file, commit) — ma SOLO dopo OK esplicito dell'utente.
 
-## Script motore
+## Dove sta `bin/` — CALCOLALO, non cercarlo
+All'avvio Claude Code ti comunica la **base directory di questa skill**, qualcosa come
+`...\multi-chat-debate\<versione>\skills\debate`. La cartella `bin/` del plugin è **due livelli
+sopra** quella, cioè: `<base-skill>\..\..\bin`. Lì dentro stanno lo script motore
+`dibattito_persistente.py`, `taccuino.py` e tutti i file (`argomento.txt`, `contesto.txt`, ecc.).
 
-Lo script motore è `dibattito_persistente.py`, incluso nel plugin in `bin/`
-(aggiunto al PATH durante l'esecuzione della skill). Lo lanci semplicemente con:
+REGOLA: **NON cercare `bin/` con Glob/ls** (perde tempo e a volte sbaglia, perché il percorso
+contiene il numero di versione che cambia). Ricava `BIN` una volta sola dalla base directory
+della skill — `BIN = <base-skill>/../../bin` — e usalo come prefisso per OGNI file e comando di
+questa skill (es. `python <BIN>/dibattito_persistente.py`, `python <BIN>/taccuino.py ...`,
+scrivere `<BIN>/argomento.txt`, ecc.). Ovunque sotto leggi "`bin/...`", intendi "`<BIN>/...`".
+
+## Script motore
+Lo lanci (in background agganciato, vedi §3) con:
 ```
-python dibattito_persistente.py
+python <BIN>/dibattito_persistente.py
 ```
-Se non fosse nel PATH, si trova nella cartella `bin/` del plugin installato.
 
 ## Procedura
 
@@ -213,9 +222,10 @@ esattamente:
 > L'handoff va inserito a chat pulita.
 
 ### 3. Lancia il dibattito in background AGGANCIATO (così ti risvegli a fine)
-Esegui il motore con Bash **in background** (`run_in_background: true`):
+Esegui il motore con Bash **in background** (`run_in_background: true`), col percorso BIN
+calcolato (§ "Dove sta bin/"), senza cercarlo:
 ```
-python -u dibattito_persistente.py
+python -u <BIN>/dibattito_persistente.py
 ```
 IMPORTANTE: lancialo come **task in background agganciato a questa sessione** (lo strumento
 Bash con run_in_background). NON staccarlo/dimenticarlo: deve restare collegato a te, perché
