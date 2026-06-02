@@ -22,5 +22,7 @@ pers.log
 bin/handoff.txt
 bin/argomento.txt
 bin/progetto.txt
+bin/contesto.txt
+bin/taccuino-*.md
 bin/sessioni.json
 bin/sessioni-*.json

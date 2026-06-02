@@ -21,6 +21,7 @@ HANDOFF_FILE = os.path.join(QUI, "handoff.txt")     # contesto handoff (scenario
 ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
 PERMESSI_FILE = os.path.join(QUI, "permessi.txt")    # strumenti/comandi che le due chat possono usare
 PROGETTO_FILE = os.path.join(QUI, "progetto.txt")    # cartella del progetto da investigare (cwd), scritta dalla skill
+CONTESTO_FILE = os.path.join(QUI, "contesto.txt")    # quadro completo (taccuino assemblato dalla chat-3), passato SEMPRE alle due chat
 
 # Memoria di CHAT-1/CHAT-2 LEGATA alla chat-3 (l'estensione) che lancia il dibattito.
 # Claude Code espone l'id della chat-3 in CLAUDE_CODE_SESSION_ID: usiamo un file di
@@ -136,6 +137,10 @@ PREFISSO_CONTESTO = (
     "CONTESTO DEL PROGETTO (handoff caricato dall'utente, leggilo e tienine conto "
     "in tutto il dibattito):\n\n" + CONTESTO_HANDOFF + "\n\n---\n\n"
 ) if CONTESTO_HANDOFF else ""
+
+# Il quadro della conversazione (contesto.txt) NON viene iniettato nel prompt: sono le due
+# chat a LEGGERLO da sole a ogni dibattito (vedi messaggio di apertura nel loop). Cosi' hanno
+# sempre la versione piu' aggiornata senza ripetere il testo a ogni turno.
 
 # Ruoli SIMMETRICI (pari): entrambe propongono E criticano. Nessuna è incastrata
 # nel ruolo del "difensore" che cede: si converge sull'argomento migliore, non sul
@@ -377,7 +382,18 @@ def main():
         print(f"[persistente] NOTA lenti: {NOTA_LENTI}")
         stato["nota_lenti"] = NOTA_LENTI; salva()
 
-    ultimo = f"ARGOMENTO DEL DIBATTITO:\n{ARGOMENTO}\n\nApri tu il dibattito col tuo primo intervento."
+    # Le due chat LEGGONO da sole il quadro della conversazione (contesto.txt) a ogni
+    # dibattito: cosi' hanno sempre la versione aggiornata senza iniettarla nel prompt.
+    # Il percorso e' calcolato da QUI (cartella dello script): vale su qualunque PC, non e'
+    # hardcoded. Lo passo solo se il file esiste (altrimenti niente quadro: solo argomento).
+    if CONTESTO_FILE and os.path.exists(CONTESTO_FILE):
+        istruzione_ctx = (f"PRIMA di tutto, leggi con lo strumento Read il file:\n{CONTESTO_FILE}\n"
+                          f"È il quadro aggiornato della conversazione finora (scoperte, decisioni, "
+                          f"vincoli, punti aperti): tienine conto in tutto il dibattito.\n\n")
+    else:
+        istruzione_ctx = ""
+    ultimo = (f"{istruzione_ctx}ARGOMENTO DEL DIBATTITO:\n{ARGOMENTO}\n\n"
+              f"Apri tu il dibattito col tuo primo intervento.")
     chiuso = False
     esito_chiusura = None  # timbro che ha sbloccato la chiusura, esposto poi alla chat-3
     for i in range(MAX_TURNI):

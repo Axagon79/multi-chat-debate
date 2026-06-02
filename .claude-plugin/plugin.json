@@ -1,7 +1,7 @@
 {
   "name": "multi-chat-debate",
-  "description": "Due AI pari (stesso ruolo: ognuna propone e critica) dibattono su una decisione; la chat operativa legge il confronto e ti dà il verdetto. La decisione resta sempre tua. /dibattito avvia, /dibattito-reset azzera la memoria delle due chat.",
-  "version": "0.1.0",
+  "description": "Due AI pari (stesso ruolo: ognuna propone e critica) dibattono su una decisione; la chat operativa legge il confronto e ti dà il verdetto. La decisione resta sempre tua. /debate avvia, /debate-reset azzera la memoria, /debate-context apre il taccuino del contesto.",
+  "version": "0.2.0",
   "author": { "name": "Axagon79" },
   "homepage": "https://github.com/Axagon79/multi-chat-debate",
   "repository": "https://github.com/Axagon79/multi-chat-debate"

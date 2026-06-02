@@ -1,9 +1,9 @@
 ---
-name: dibattito
+name: debate
 description: Fai dibattere due AI pari (stesso ruolo: ognuna propone e critica) su una domanda, poi tu — la chat operativa — leggi il dibattito, dai il tuo verdetto rispondendo alla domanda iniziale, e (solo dopo OK utente) agisci. Usa quando l'utente vuole stressare una decisione con un confronto critico prima di deciderla.
 ---
 
-# Skill: /dibattito
+# Skill: /debate
 
 Sei la **chat operativa** (la Chat-3). Quando questa skill parte, NON dibatti tu: orchestri un dibattito tra due AI pari in background, poi lo leggi e dai il TUO verdetto all'utente. Sei l'unica che può operare (toccare codice, file, commit) — ma SOLO dopo OK esplicito dell'utente.
 
@@ -57,13 +57,63 @@ invece di giudicarlo.
 (la memoria è legata a questa chat). Quindi se l'utente cambia argomento, il contesto dei
 dibattiti precedenti NON si perde. Una chat nuova (riaperta) riparte invece pulita.
 
-### 2. Imposta il contesto via FILE (non toccare il motore)
-Il motore (`dibattito_persistente.py`) legge all'avvio due file nella stessa cartella `bin/`:
-`handoff.txt` (contesto handoff, ha la PRECEDENZA) e `argomento.txt` (domanda a mano).
-Tu NON modifichi più `ARGOMENTO` dentro lo script: scrivi il file giusto.
+### 1ter. IL TACCUINO — mantieni il contesto della conversazione (automatico)
+Le due chat NON vedono la tua chiacchierata con l'utente: vedono solo ciò che gli dai al
+dibattito. Per non perdere le cose importanti dette in qualsiasi momento (anche all'inizio di
+una lunga conversazione), tieni un **taccuino**: mentre parli con l'utente, quando ciò che
+emerge ricade in uno di questi 10 MARKER, **annotalo SUBITO e in automatico** (non chiedere il
+permesso) lanciando con Bash, dalla cartella `bin/` del plugin:
+```
+python taccuino.py aggiungi <MARKER> "riga sintetica di UNA riga"
+```
+Lo script mette il timestamp reale. Dopo aver annotato, mostra all'utente UNA riga discreta di
+conferma (es. `📌 annotato [SCOPERTA]: ...`) — così sa cosa hai messo, ma non lo interrompi.
 
-**Pulizia obbligatoria PRIMA di scrivere** (così esiste sempre un solo file alla volta):
-cancella sia `bin/handoff.txt` sia `bin/argomento.txt` se presenti, poi scrivi.
+**I 10 marker (catalogo fisso: applica questi, non inventarne):**
+SCOPERTA (fatto nuovo che non si sapeva) · CONTRADDIZIONE (due cose che non tornano) ·
+IDEA (spunto da non perdere) · SOLUZIONE (problema difficile risolto) · APERTO (irrisolto) ·
+DA-APPROFONDIRE (toccato ma non scavato) · DECISIONE (scelta presa) · TRAPPOLA (errore/inganno
+da evitare) · VINCOLO (paletto da rispettare) · DUBBIO (sospetto da verificare).
+
+**Sintetizza:** se la cosa importante è stata discussa in 40 righe, nel taccuino va UNA riga
+col succo. È materiale compresso, non trascrizione.
+
+**L'utente comanda il taccuino.** Se te lo chiede, usa gli altri comandi e conferma l'esito:
+- `python taccuino.py elenca` → mostra le voci numerate;
+- `python taccuino.py rimuovi <n>` → toglie una voce ("toglila / non mi piace");
+- `python taccuino.py modifica <n> <MARKER> "riga"` → la riscrive;
+- `python taccuino.py aggiungi <MARKER> "riga"` → aggiungi anche tu se l'utente ti segnala
+  qualcosa che non avevi colto.
+
+**Il taccuino è alimentabile A MANO.** Con `/debate-context` l'utente apre il file nell'editor
+e può incollarci quello che vuole: pezzi di un `HANDOFF.md`, note, estratti di un file
+sull'argomento. Quel testo può NON essere nel formato `- [data] [MARKER] ...`: va bene lo stesso.
+Quando assembli il contesto (§2), tieni conto ANCHE del testo libero incollato dall'utente, non
+solo delle righe marcate — è materiale che lui ha voluto mettere nel quadro.
+
+### 2. Imposta i FILE prima di lanciare (non toccare il motore)
+Prima di ogni dibattito scrivi DUE file separati nella cartella `bin/` del plugin. Le due chat
+li leggono da sole all'avvio (il motore passa loro il percorso).
+
+**a) `bin/contesto.txt` — il quadro completo (SEMPRE, a ogni dibattito).** Qui ASSEMBLA il
+taccuino: leggi le voci (`python taccuino.py elenca`) e trasformale in un **racconto cronologico
+compatto** — non un elenco grezzo, ma un filo logico che lega scoperte, decisioni, vincoli e
+punti aperti nell'ordine in cui sono emersi, sfruttando i timestamp per dare il senso del tempo.
+È "la conversazione compressa": poche righe, tutto il sugo.
+- Se il taccuino è VUOTO (nessun marker è scattato): non lasciare `contesto.txt` vuoto — scrivici
+  un **breve riassunto** (tuo, sintetico) di cosa si è discusso di recente con l'utente. Mai la
+  trascrizione grezza: sempre un riassunto.
+
+**b) `bin/argomento.txt` — il tema del momento** (cambia ogni volta): la domanda specifica da
+dibattere ora, col formato lenti (§2ter). NON ci metti il contesto: quello vive in `contesto.txt`.
+
+Il motore (`dibattito_persistente.py`) legge anche `handoff.txt` (contesto handoff, PRECEDENZA su
+argomento.txt). Tu NON modifichi più `ARGOMENTO` dentro lo script: scrivi i file.
+
+**Pulizia PRIMA di scrivere:** cancella `bin/handoff.txt` e `bin/argomento.txt` se presenti, poi
+scrivi quello giusto (handoff o argomento). `bin/contesto.txt` invece va **riscritto ogni volta**
+con il quadro aggiornato (non è alternativo all'argomento: convivono). Il `taccuino-*.md` NON si
+tocca qui: è la memoria che cresce, lo gestisci solo coi comandi del §1ter.
 
 - **Strada handoff** — l'utente ha fatto `/handoff:resume` a chat pulita. Trova l'handoff
   giusto, fattelo confermare, poi scrivi in `bin/handoff.txt` il **testo completo** del file
