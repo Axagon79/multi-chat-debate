@@ -17,6 +17,8 @@ JSON_FILE = os.path.join(QUI, "dibattito.json")
 HTML_FILE = os.path.join(QUI, "dibattito.html")
 HANDOFF_FILE = os.path.join(QUI, "handoff.txt")     # contesto handoff (scenario resume)
 ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
+SESSIONI_FILE = os.path.join(QUI, "sessioni.json")   # session_id di CHAT-1/CHAT-2 (memoria tra dibattiti)
+PERMESSI_FILE = os.path.join(QUI, "permessi.txt")    # strumenti/comandi che le due chat possono usare
 PORTA_BASE = 8777    # porta preferita; se occupata si prova la successiva
 PORTA = PORTA_BASE   # porta effettiva scelta a runtime da avvia_server()
 
@@ -48,6 +50,28 @@ def leggi_contesto():
     return ARGOMENTO_DEFAULT, None
 
 ARGOMENTO, CONTESTO_HANDOFF = leggi_contesto()
+
+def leggi_permessi():
+    """Legge gli strumenti/comandi attivi da permessi.txt (le righe non commentate).
+    È l'utente a decidere cosa attivare (verde/giallo/rosso): il motore obbedisce e
+    NON censura nulla. Se il file manca, default sicuro di sola lettura.
+    Ritorna una lista di nomi-strumento per --allowedTools."""
+    default = ["Read", "Glob", "Grep",
+               "Bash(git log:*)", "Bash(git show:*)", "Bash(git diff:*)",
+               "Bash(git status:*)", "Bash(git branch:*)", "Bash(git blame:*)"]
+    try:
+        voci = []
+        with open(PERMESSI_FILE, encoding="utf-8") as f:
+            for riga in f:
+                r = riga.strip()
+                if r and not r.startswith("#"):
+                    # toglie eventuale commento inline dopo lo strumento
+                    voci.append(r.split("#", 1)[0].strip())
+        return [v for v in voci if v] or default
+    except Exception:
+        return default
+
+PERMESSI = leggi_permessi()
 MAX_TURNI = 6
 
 REGOLE = ("REGOLE: rispondi in 2-4 frasi nel merito. Alla fine, su riga a parte, "
@@ -76,7 +100,28 @@ SISTEMA_1 = PREFISSO_CONTESTO + "Sei CHAT-1, " + RUOLO_PARI
 SISTEMA_2 = PREFISSO_CONTESTO + "Sei CHAT-2, " + RUOLO_PARI
 
 stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None}
-sessioni = {}  # ruolo -> session_id
+
+def carica_sessioni():
+    """Rilegge i session_id salvati da dibattiti precedenti. Così CHAT-1 e CHAT-2
+    NON ripartono da zero a ogni lancio: vengono riprese con --resume e ricordano
+    i dibattiti passati. Il processo può morire: la memoria vive nel file (e dentro
+    Claude). Se il file non c'è o è illeggibile, si parte con chat nuove."""
+    try:
+        with open(SESSIONI_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+def salva_sessioni():
+    """Scrive su disco i session_id correnti, così sopravvivono alla morte del
+    processo e il prossimo dibattito riprende le stesse chat."""
+    try:
+        with open(SESSIONI_FILE, "w", encoding="utf-8") as f:
+            json.dump(sessioni, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"[persistente] attenzione: non ho salvato le sessioni ({e})")
+
+sessioni = carica_sessioni()  # ruolo -> session_id (ripreso dai dibattiti precedenti)
 
 def salva():
     with open(JSON_FILE, "w", encoding="utf-8") as f:
@@ -116,20 +161,32 @@ def apri_popup(url):
             except Exception: pass
     webbrowser.open(url)
 
+def costruisci_permessi():
+    """Costruisce l'argomento --allowedTools dalla lista PERMESSI. Le due chat
+    possono usare SOLO questi strumenti (lista bianca): tutto ciò che non è in
+    lista è impossibile. --permission-mode dontAsk perché sono automatiche (non
+    c'è nessuno a confermare i prompt di permesso)."""
+    if not PERMESSI:
+        return ""
+    tools = " ".join(f'"{t}"' for t in PERMESSI)
+    return f' --allowedTools {tools} --permission-mode dontAsk'
+
 def chiama(ruolo, sistema, messaggio):
     """Se la sessione del ruolo non esiste, la crea (e salva il session_id).
     Altrimenti la riprende con --resume. Ritorna (testo, session_id)."""
+    permessi = costruisci_permessi()
     if ruolo in sessioni:
-        cmd = f'claude --resume {sessioni[ruolo]} -p --output-format json'
+        cmd = f'claude --resume {sessioni[ruolo]} -p --output-format json{permessi}'
         prompt = messaggio
     else:
-        cmd = 'claude -p --output-format json'
+        cmd = f'claude -p --output-format json{permessi}'
         prompt = f"{sistema}\n\n{messaggio}"
     out = subprocess.run(cmd, input=prompt, capture_output=True, text=True,
         timeout=120, shell=True, encoding="utf-8")
     try:
         data = json.loads(out.stdout)
         sessioni[ruolo] = data.get("session_id", sessioni.get(ruolo))
+        salva_sessioni()  # persisto subito: il ricordo sopravvive alla morte del processo
         return data.get("result", "").strip(), sessioni[ruolo]
     except Exception:
         return out.stdout.strip() or f"(errore: {out.stderr[:150]})", sessioni.get(ruolo)

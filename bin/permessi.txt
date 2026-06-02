@@ -1,0 +1,58 @@
+# ============================================================================
+#  PERMESSI delle due AI del dibattito (CHAT-1 e CHAT-2)
+# ============================================================================
+#
+#  Qui decidi TU quali strumenti/comandi possono usare le due chat che dibattono.
+#  Una voce per riga. Le righe che iniziano con # sono spente (commento).
+#  Per ATTIVARE una voce: togli il # davanti. Per spegnerla: rimetti il #.
+#
+#  Le due chat servono a DISCUTERE, non a operare: di default possono solo
+#  LEGGERE e INVESTIGARE. Il verdetto e le azioni restano alla chat con cui
+#  parli tu (la chat operativa).
+#
+#  Sintassi: nomi di strumenti Claude Code. Per i comandi shell si usa
+#  Bash(comando:*) — es. Bash(git log:*) permette SOLO "git log ...".
+#
+#  Tre blocchi, per livello di rischio. NON sono blocchi: puoi attivare quello
+#  che vuoi. Il colore è solo un AVVISO di quanto è pericoloso.
+#
+# ----------------------------------------------------------------------------
+#  🟢 VERDE — sola lettura, sicuro. Attivo di default. Usalo tranquillo.
+# ----------------------------------------------------------------------------
+Read
+Glob
+Grep
+Bash(git log:*)
+Bash(git show:*)
+Bash(git diff:*)
+Bash(git status:*)
+Bash(git branch:*)
+Bash(git blame:*)
+
+# ----------------------------------------------------------------------------
+#  🟡 GIALLO — lettura sensibile o specifica del tuo ambiente (database, rete).
+#  Spenti di default: probabilmente ti servono, ma dipendono dal tuo setup.
+#  Attivali togliendo il # e adattando il comando al tuo caso.
+#  ESEMPI (adattali — questi sono solo modelli):
+# ----------------------------------------------------------------------------
+# Bash(mongosh:*)         # leggere un database MongoDB (occhio: mongosh permette anche scritture)
+# Bash(psql:*)            # leggere un database PostgreSQL
+# Bash(curl:*)            # chiamare un'API in lettura (curl puo' anche inviare dati: attento)
+# WebFetch               # leggere una pagina web
+# WebSearch              # cercare sul web
+
+# ----------------------------------------------------------------------------
+#  🔴 ROSSO — SCRIVE / MODIFICA / CANCELLA / PUBBLICA.
+#
+#  ⚠️  ATTENZIONE: attivando queste voci, le due chat NON si limitano piu' a
+#  discutere: possono cambiare il tuo codice, cancellare file, fare push, o
+#  modificare il database — DA SOLE, senza il tuo OK. Le chat servono a
+#  ragionare, non a operare: il senso del plugin si perde, e rischi di
+#  PERDERE DATI o fare modifiche indesiderate. Attivale solo se sai esattamente
+#  cosa stai facendo. Se cadi dal terzo piano, ti fai male.
+# ----------------------------------------------------------------------------
+# Write                  # creare/sovrascrivere file
+# Edit                   # modificare file
+# Bash(rm:*)             # cancellare file
+# Bash(git commit:*)     # creare commit
+# Bash(git push:*)       # pubblicare su remoto

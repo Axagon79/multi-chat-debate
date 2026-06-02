@@ -89,14 +89,43 @@ Poi `/reload-plugins` (se richiesto) e la skill è pronta. **Niente cartelle da 
 > più di uno, te li elenca con un mini-riassunto e scegli tu quale usare. L'handoff va inserito
 > **a chat pulita**: se hai già scritto un argomento a mano, il dibattito parte su quello.
 
+## Memoria delle due chat
+
+CHAT-1 e CHAT-2 **ricordano i dibattiti precedenti**: i loro identificativi di sessione
+vengono salvati in `bin/sessioni.json` e ripresi (`claude --resume`) a ogni nuovo dibattito.
+Così puoi cambiare argomento e poi tornare su uno vecchio senza che ripartano da zero. Il
+processo può chiudersi: la memoria vive nel file (e nelle sessioni salvate da Claude sul tuo
+disco). `bin/sessioni.json` è personale e **non** viene versionato.
+
+Per **azzerare** la memoria (ricominciare con chat pulite): comando `/dibattito-reset`. Cancella
+solo `bin/sessioni.json`; le vecchie sessioni restano sul disco ma non vengono più richiamate.
+
+## Permessi delle due chat (cosa possono fare)
+
+Le due chat servono a **discutere**: di default possono solo **leggere e investigare** (file,
+ricerche, `git log`/`diff`/`status`...). Non possono scrivere, modificare o cancellare. Il
+verdetto e le azioni restano alla chat operativa (quella con cui parli), e solo col tuo OK.
+
+Cosa è permesso lo decidi **tu** nel file `bin/permessi.txt`, organizzato a semaforo:
+- 🟢 **VERDE** — sola lettura, sicuro. Attivo di default.
+- 🟡 **GIALLO** — lettura sensibile/specifica del tuo ambiente (database, rete). Spento di
+  default: lo attivi tu adattandolo al tuo setup.
+- 🔴 **ROSSO** — scrive/modifica/cancella/pubblica. Spento di default. **Puoi** attivarlo, ma
+  con questi comandi le chat possono cambiare codice, cancellare file o fare push **da sole**:
+  attivalo solo se sai cosa fai. Il plugin non te lo impedisce — ti avvisa.
+
+Per attivare/disattivare una voce: togli o rimetti il `#` davanti, nel file `bin/permessi.txt`.
+
 ## File del progetto
 
-- `dibattito_persistente.py` — motore: chat **persistenti** via `claude --resume` (ricordano i turni e il contesto), dibattito + verdetto, output live su `dibattito.json`.
+- `dibattito_persistente.py` — motore: due chat pari **persistenti** via `claude --resume` (ricordano turni e dibattiti passati), output live su `dibattito.json`. Legge `handoff.txt`/`argomento.txt` (contesto), `sessioni.json` (memoria), `permessi.txt` (cosa possono fare le chat).
+- `permessi.txt` — semaforo dei permessi delle due chat (verde/giallo/rosso). Lo editi tu.
 - `dibattito_live.py` — variante con giudice via `claude -p` (chat non persistenti).
 - `dibattito.py` — versione testo base (output a terminale + VS Code).
-- `dibattito.html` — interfaccia live (bolle, ruoli, timbri, giudice, "sta scrivendo").
+- `dibattito.html` — interfaccia live (bolle, timbri, "sta scrivendo"; si chiude a fine dibattito).
 - `campanello.py` / `campanello_v2.py` — i proof-of-concept iniziali del "campanello".
-- `skill/dibattito/SKILL.md` — la skill per Claude Code.
+- `skills/dibattito/SKILL.md` — la skill principale per Claude Code.
+- `skills/dibattito-reset/SKILL.md` — comando `/dibattito-reset` per azzerare la memoria delle chat.
 
 ## Scoperte tecniche (validate)
 
