@@ -22,3 +22,4 @@ pers.log
 bin/handoff.txt
 bin/argomento.txt
 bin/sessioni.json
+bin/sessioni-*.json

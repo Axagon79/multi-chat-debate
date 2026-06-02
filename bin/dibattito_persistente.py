@@ -17,8 +17,22 @@ JSON_FILE = os.path.join(QUI, "dibattito.json")
 HTML_FILE = os.path.join(QUI, "dibattito.html")
 HANDOFF_FILE = os.path.join(QUI, "handoff.txt")     # contesto handoff (scenario resume)
 ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
-SESSIONI_FILE = os.path.join(QUI, "sessioni.json")   # session_id di CHAT-1/CHAT-2 (memoria tra dibattiti)
 PERMESSI_FILE = os.path.join(QUI, "permessi.txt")    # strumenti/comandi che le due chat possono usare
+
+# Memoria di CHAT-1/CHAT-2 LEGATA alla chat-3 (l'estensione) che lancia il dibattito.
+# Claude Code espone l'id della chat-3 in CLAUDE_CODE_SESSION_ID: usiamo un file di
+# memoria per ciascuna chat-3, così:
+#  - stessa chat-3 (cambio argomento) -> stesso file -> le due chat RICORDANO;
+#  - chat-3 nuova (riapri e rilanci la skill) -> file diverso -> due chat PULITE.
+# Se l'id non c'è (lancio diretto/test), si usa un nome generico unico.
+def _slug_sessione():
+    sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
+    if sid:
+        # tengo solo caratteri sicuri per un nome file
+        return "".join(c for c in sid if c.isalnum() or c in "-_")
+    return "locale"
+
+SESSIONI_FILE = os.path.join(QUI, f"sessioni-{_slug_sessione()}.json")
 PORTA_BASE = 8777    # porta preferita; se occupata si prova la successiva
 PORTA = PORTA_BASE   # porta effettiva scelta a runtime da avvia_server()
 

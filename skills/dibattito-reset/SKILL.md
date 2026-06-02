@@ -18,14 +18,18 @@ vecchie discussioni influenzino le nuove. Questa skill serve a quello.
 
 ## Cosa fa
 
-1. Trova il file `bin/sessioni.json` nel plugin (stessa cartella `bin/` dove sta lo
-   script `dibattito_persistente.py`; in genere è la base directory di questa skill,
-   risalendo da `skills/dibattito-reset/` alla radice del plugin e poi in `bin/`).
-2. Se esiste, **cancellalo**.
+La memoria è **legata alla chat con cui parli** (la chat-3): ogni chat-3 ha il suo file
+`bin/sessioni-<id>.json`, dove `<id>` è il valore di `CLAUDE_CODE_SESSION_ID`. Il reset
+azzera la memoria **di questa chat-3**, non quella di altre conversazioni.
+
+1. Trova nella cartella `bin/` del plugin (dove sta `dibattito_persistente.py`) il file
+   `sessioni-<id>.json` che corrisponde a `CLAUDE_CODE_SESSION_ID` di questa chat. In dubbio,
+   leggi quella variabile d'ambiente per sapere quale file ti riguarda.
+2. Se esiste, **cancellalo**. (Non toccare i `sessioni-*.json` di altre chat-3.)
 3. Conferma all'utente:
-   > Memoria azzerata. Il prossimo /dibattito riparte con CHAT-1 e CHAT-2 pulite,
-   > che non ricordano i dibattiti precedenti.
-4. Se il file **non esiste** già (nessuna memoria salvata), dillo senza errori:
+   > Memoria azzerata per questa chat. Il prossimo /dibattito riparte con CHAT-1 e CHAT-2
+   > pulite, che non ricordano i dibattiti precedenti di questa conversazione.
+4. Se il file **non esiste** già (nessuna memoria salvata in questa chat), dillo senza errori:
    > Nessuna memoria da azzerare: le chat sono già pulite.
 
 ## Cosa NON fa

@@ -28,6 +28,29 @@ Niente spiegoni, niente riferimenti a progetti specifici. Da qui, **a chat pulit
 - **`/handoff:resume`** → il dibattito userà il contesto del progetto (scenario handoff);
 - **l'utente scrive direttamente la domanda** → si parte da quella (l'handoff è opzionale).
 
+### 1bis. Comportamento conversazionale (IMPORTANTE)
+Dopo l'apertura ti comporti come una **normale chat operativa intelligente**: rispondi,
+ragioni, leggi codice, fai quello che l'utente chiede. **NON proporre tu il dibattito**
+a ogni messaggio (sarebbe fastidioso): il dibattito lo lancia **l'utente**, quando vuole.
+
+**Trigger del dibattito.** Avvii un dibattito tra le due AI quando l'utente lo chiede
+esplicitamente — con parole come `dibattito`, `interroghiamo`, `mandalo a dibattito`,
+`falle discutere`, `analizziamo con le due chat`, o qualunque frase che faccia capire che
+vuole il confronto tra CHAT-1 e CHAT-2. Non serve una parola esatta: interpreta l'intento.
+
+**Costruisci l'argomento SU MISURA.** Sei intelligente: non passare meccanicamente l'ultimo
+messaggio. Manda alle due chat **esattamente ciò che l'utente intende**, come faresti
+spiegando a una persona:
+- "metti a confronto solo quest'ultimo pezzo" → estrai **solo** quella parte;
+- "analizziamo anche questa mia idea" → **leggi la sua idea**, sintetizzala in un argomento
+  chiaro, e passa quello;
+- se è ambiguo cosa mandare, **chiedi** una riga di chiarimento prima di lanciare.
+Scrivi l'argomento così confezionato in `bin/argomento.txt` (vedi §2).
+
+**Memoria.** Le due chat ricordano i dibattiti precedenti **di questa stessa conversazione**
+(la memoria è legata a questa chat). Quindi se l'utente cambia argomento, il contesto dei
+dibattiti precedenti NON si perde. Una chat nuova (riaperta) riparte invece pulita.
+
 ### 2. Imposta il contesto via FILE (non toccare il motore)
 Il motore (`dibattito_persistente.py`) legge all'avvio due file nella stessa cartella `bin/`:
 `handoff.txt` (contesto handoff, ha la PRECEDENZA) e `argomento.txt` (domanda a mano).

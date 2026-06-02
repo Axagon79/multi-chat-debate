@@ -89,16 +89,28 @@ Poi `/reload-plugins` (se richiesto) e la skill è pronta. **Niente cartelle da 
 > più di uno, te li elenca con un mini-riassunto e scegli tu quale usare. L'handoff va inserito
 > **a chat pulita**: se hai già scritto un argomento a mano, il dibattito parte su quello.
 
+> **Come lanci il dibattito:** dopo `/dibattito`, la chat lavora normale e **non** ti propone
+> il confronto a ogni messaggio. Sei tu a chiederlo quando vuoi, con una parola o una frase
+> come `dibattito`, `interroghiamo`, `mandalo a dibattito`, `analizziamo con le due chat`.
+> Puoi anche dire cosa mandare: *"metti a confronto solo quest'ultimo pezzo"* o *"valutiamo
+> anche questa mia idea"* — la chat confeziona l'argomento giusto da dare alle due AI.
+
 ## Memoria delle due chat
 
-CHAT-1 e CHAT-2 **ricordano i dibattiti precedenti**: i loro identificativi di sessione
-vengono salvati in `bin/sessioni.json` e ripresi (`claude --resume`) a ogni nuovo dibattito.
-Così puoi cambiare argomento e poi tornare su uno vecchio senza che ripartano da zero. Il
-processo può chiudersi: la memoria vive nel file (e nelle sessioni salvate da Claude sul tuo
-disco). `bin/sessioni.json` è personale e **non** viene versionato.
+CHAT-1 e CHAT-2 **ricordano i dibattiti precedenti della stessa conversazione**. La memoria è
+**legata alla chat con cui parli** (la chat-3): ogni conversazione ha il suo file
+`bin/sessioni-<id>.json`, ripreso con `claude --resume` a ogni nuovo dibattito.
+- **Stessa chat**, cambi argomento → le due AI ricordano i dibattiti precedenti (il contesto
+  non si perde, puoi tornare su un tema vecchio).
+- **Chat nuova** (riapri Claude Code e rilanci `/dibattito`) → le due AI ripartono **pulite**,
+  senza il contesto della conversazione precedente.
 
-Per **azzerare** la memoria (ricominciare con chat pulite): comando `/dibattito-reset`. Cancella
-solo `bin/sessioni.json`; le vecchie sessioni restano sul disco ma non vengono più richiamate.
+Il processo può chiudersi: la memoria vive nel file (e nelle sessioni salvate da Claude sul tuo
+disco). I file `bin/sessioni-*.json` sono personali e **non** vengono versionati.
+
+Per **azzerare** la memoria di questa conversazione (ricominciare con chat pulite): comando
+`/dibattito-reset`. Cancella solo il file di memoria di questa chat; le altre conversazioni e le
+sessioni salvate sul disco restano intatte.
 
 ## Permessi delle due chat (cosa possono fare)
 
