@@ -83,7 +83,8 @@ def estrai_azioni(eventi):
 # stato_parser = {"pendenti": {tool_id: indice_in_azioni}, "azioni": [...], "result": None}
 
 def nuovo_stato_parser():
-    return {"pendenti": {}, "azioni": [], "result": None, "session_id": None}
+    return {"pendenti": {}, "azioni": [], "result": None, "session_id": None,
+            "costo_usd": 0.0, "token": 0}
 
 def processa_riga(riga, sp):
     """Processa una riga di stream-json. Aggiorna sp in-place.
@@ -118,5 +119,15 @@ def processa_riga(riga, sp):
     elif t == "result":
         sp["result"] = (ev.get("result") or "").strip()
         sp["session_id"] = ev.get("session_id")
+        # costo e token del turno (gia' calcolati da Claude Code, corretti per modello)
+        try:
+            sp["costo_usd"] = float(ev.get("total_cost_usd") or 0.0)
+        except Exception:
+            sp["costo_usd"] = 0.0
+        u = ev.get("usage") or {}
+        try:
+            sp["token"] = int(u.get("input_tokens", 0) or 0) + int(u.get("output_tokens", 0) or 0)
+        except Exception:
+            sp["token"] = 0
         return ("result", sp["result"])
     return None

@@ -171,7 +171,8 @@ def prompt_sistema(nome_chat, lente):
             + blocco_lente(lente)
             + REGOLE)
 
-stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": []}
+stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": [],
+         "costo_dibattito": 0.0, "token_dibattito": 0, "costo_totale": 0.0, "token_totale": 0}
 
 def carica_persistente():
     """Rilegge da SESSIONI_FILE due cose, che condividono ciclo di vita:
@@ -189,32 +190,35 @@ def carica_persistente():
         with open(SESSIONI_FILE, encoding="utf-8") as f:
             d = json.load(f)
     except Exception:
-        return {}, "c1", None
+        return {}, "c1", None, 0.0, 0
     if isinstance(d, dict) and "sessioni" in d:        # formato NUOVO
         sess = d.get("sessioni")
         att = d.get("attaccante_corrente")             # può mancare -> default c1
         pdir = d.get("progetto_dir")                   # può mancare -> None
-        return (sess if isinstance(sess, dict) else {}), ("c2" if att == "c2" else "c1"), (pdir or None)
+        ct = float(d.get("costo_totale") or 0.0)       # contatore generale conversazione
+        tk = int(d.get("token_totale") or 0)
+        return (sess if isinstance(sess, dict) else {}), ("c2" if att == "c2" else "c1"), (pdir or None), ct, tk
     if isinstance(d, dict):                            # formato VECCHIO piatto {ruolo: sid}
-        return d, "c1", None                           # migrazione in memoria, default c1
-    return {}, "c1", None
+        return d, "c1", None, 0.0, 0                   # migrazione in memoria, default c1
+    return {}, "c1", None, 0.0, 0
 
 def salva_persistente():
-    """UNICA porta di scrittura di SESSIONI_FILE. Scrive sessioni, attaccante_corrente E
-    progetto_dir INSIEME (condividono ciclo di vita) e in modo ATOMICO (temp + os.replace):
-    se il processo muore a metà, il file vecchio resta intatto, non troncato — proteggo i
-    session_id veri che servono al --resume. Migrazione e salvataggio normale passano
-    entrambi da qui: una sola porta, un solo livello di sicurezza."""
+    """UNICA porta di scrittura di SESSIONI_FILE. Scrive sessioni, attaccante_corrente,
+    progetto_dir e i totali (costo/token della conversazione) INSIEME e in modo ATOMICO
+    (temp + os.replace): se il processo muore a metà, il file vecchio resta intatto. Una
+    sola porta di scrittura, migrazione inclusa."""
     tmp = SESSIONI_FILE + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"sessioni": sessioni, "attaccante_corrente": attaccante_corrente,
-                       "progetto_dir": PROGETTO_DIR}, f, ensure_ascii=False)
+                       "progetto_dir": PROGETTO_DIR,
+                       "costo_totale": COSTO_TOTALE, "token_totale": TOKEN_TOTALE},
+                      f, ensure_ascii=False)
         os.replace(tmp, SESSIONI_FILE)   # atomico: o il file nuovo intero, o il vecchio intatto
     except Exception as e:
         print(f"[persistente] attenzione: non ho salvato lo stato ({e})")
 
-sessioni, attaccante_corrente, PROGETTO_DIR = carica_persistente()
+sessioni, attaccante_corrente, PROGETTO_DIR, COSTO_TOTALE, TOKEN_TOTALE = carica_persistente()
 # se la cartella salvata non esiste più (progetto spostato/cancellato), trattala come assente
 if PROGETTO_DIR and not os.path.isdir(PROGETTO_DIR):
     print(f"[persistente] progetto_dir '{PROGETTO_DIR}' non esiste più: ignorato (cwd di default).")
@@ -339,12 +343,16 @@ def pulisci(t):
     return t.replace("[DISCUSSIONE CHIUSA]","").replace("[DISCUSSIONE APERTA]","").strip()
 
 def main():
-    stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None, "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": []}); salva()
+    global attaccante_corrente, COSTO_TOTALE, TOKEN_TOTALE
+    # parziale azzerato per il nuovo dibattito; il generale mostra il totale gia' accumulato
+    stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None,
+                  "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": [],
+                  "costo_dibattito": 0.0, "token_dibattito": 0,
+                  "costo_totale": COSTO_TOTALE, "token_totale": TOKEN_TOTALE}); salva()
     avvia_server(); time.sleep(0.3)
     apri_popup(f"http://localhost:{PORTA}/dibattito.html")
     print("[persistente] finestrella aperta. Inizio dibattito (chat persistenti)...\n")
 
-    global attaccante_corrente
     # --- Triangolo lente -> ordine -> etichetta (alternanza B) ---------------
     # Le etichette c1/c2 restano FISSE (conta_interventi non si tocca). Cambia solo CHI
     # riceve LENTE-1 (la scomoda) e quindi APRE: l'attaccante. Con lenti alterna tra
@@ -390,6 +398,15 @@ def main():
             stato["azioni_correnti"] = list(sp_ref["sp"]["azioni"]) if sp_ref["sp"] else []
             salva()
         risposta, sid = chiama(lato, sistema, ultimo, on_azione=on_azione, _sp_out=sp_ref)
+
+        # CONTATORI token/costo: sommo il turno al parziale (questo dibattito) e al generale
+        # (tutta la conversazione). Conto anche un turno andato a vuoto (token spesi comunque).
+        c = float(sp_ref["sp"].get("costo_usd", 0.0)) if sp_ref["sp"] else 0.0
+        tk = int(sp_ref["sp"].get("token", 0)) if sp_ref["sp"] else 0
+        stato["costo_dibattito"] += c; stato["token_dibattito"] += tk
+        COSTO_TOTALE += c; TOKEN_TOTALE += tk
+        stato["costo_totale"] = COSTO_TOTALE; stato["token_totale"] = TOKEN_TOTALE
+        salva_persistente()   # il generale persiste (atomico, insieme al resto)
 
         # TIMEOUT: la chat non ha risposto in tempo -> NON ha parlato. Non accodo il turno
         # (conta_interventi non deve contarlo: il pavimento 2-turni resta vero), non faccio
