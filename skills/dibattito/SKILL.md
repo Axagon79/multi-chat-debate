@@ -36,11 +36,31 @@ Tu NON modifichi più `ARGOMENTO` dentro lo script: scrivi il file giusto.
 **Pulizia obbligatoria PRIMA di scrivere** (così esiste sempre un solo file alla volta):
 cancella sia `bin/handoff.txt` sia `bin/argomento.txt` se presenti, poi scrivi.
 
-- **Strada handoff** — l'utente ha appena fatto `/handoff:resume` a chat pulita:
-  scrivi in `bin/handoff.txt` il **testo completo dell'handoff** appena caricato.
-  Il motore lo userà sia come argomento sia come contesto delle tre chat.
+- **Strada handoff** — l'utente ha fatto `/handoff:resume` a chat pulita. Trova l'handoff
+  giusto, fattelo confermare, poi scrivi in `bin/handoff.txt` il **testo completo** del file
+  scelto. Il motore lo userà sia come argomento sia come contesto delle tre chat.
+  Procedura di scelta (vedi §2bis).
 - **Strada argomento a mano** — l'utente ha scritto la domanda:
   scrivi in `bin/argomento.txt` la domanda dell'utente (testo semplice, una o più righe).
+
+### 2bis. Come trovare e scegliere l'handoff (solo strada handoff)
+Regola di base: **l'handoff si cerca nella cartella di lavoro corrente; se è in un ambiente
+personalizzato, l'utente indica il percorso.** Mai scansionare l'intero disco.
+
+1. **Cerca `HANDOFF.md` nella cartella di lavoro corrente** (Glob `HANDOFF.md` lì).
+2. **Trovato esattamente uno** → leggine l'inizio e presenta un **mini-riassunto** (2-3 righe:
+   progetto + obiettivo + stato), poi chiedi: *"Uso questo handoff?"*.
+   - **Sì** → scrivi `bin/handoff.txt` con il testo completo e prosegui al §3.
+   - **No** → chiedi: *"In quale cartella cerco l'handoff che vuoi?"* e vai al punto 4.
+3. **Trovati più di uno** nella cartella corrente → **elencali tutti** col percorso e un
+   mini-riassunto ciascuno (numerati), poi chiedi quale usare. Scelto → conferma e scrivi.
+4. **Nella cartella indicata dall'utente** applica la STESSA logica:
+   - uno solo → mini-riassunto + *"Uso questo?"* → Sì = lo usa;
+   - più di uno → elenco numerato con mini-riassunti → l'utente sceglie.
+5. **Non trovato da nessuna parte** → chiedi all'utente di **incollare il percorso completo**
+   del file `HANDOFF.md` da usare.
+
+Non scrivere mai `bin/handoff.txt` prima della conferma esplicita dell'utente sul file scelto.
 
 **BLOCCO — handoff solo a chat pulita.** Se l'utente ha GIÀ dato un argomento a mano
 (strada argomento) e poi prova `/handoff:resume`, NON fare nulla con l'handoff e rispondi

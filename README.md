@@ -77,10 +77,17 @@ Poi `/reload-plugins` (se richiesto) e la skill è pronta. **Niente cartelle da 
 
 **Uso**:
 1. Apri Claude Code nel tuo progetto.
-2. (Opzionale ma consigliato) `/handoff:resume` per dare alla chat il contesto del progetto.
-3. `/dibattito` → la chat ti chiede la domanda da far dibattere.
+2. `/dibattito` → la chat apre la modalità dibattito.
+3. **A chat pulita**, due strade:
+   - **`/handoff:resume`** → le tre chat dibatteranno conoscendo il contesto del progetto;
+   - **scrivi direttamente la domanda** → si dibatte su quella (l'handoff è opzionale).
 4. Si apre una finestrella live: due AI dibattono (propositiva vs avvocato del diavolo) col protocollo dei timbri.
 5. A convergenza, la chat (coordinatore) ti dà il **verdetto** rispondendo alla tua domanda — e agisce solo dopo il tuo OK.
+
+> **Dove cerca l'handoff:** il plugin cerca `HANDOFF.md` nella cartella di lavoro corrente; se
+> il tuo `HANDOFF.md` si trova in un ambiente personalizzato, indica il percorso. Se ne trova
+> più di uno, te li elenca con un mini-riassunto e scegli tu quale usare. L'handoff va inserito
+> **a chat pulita**: se hai già scritto un argomento a mano, il dibattito parte su quello.
 
 ## File del progetto
 
