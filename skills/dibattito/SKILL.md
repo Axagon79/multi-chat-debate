@@ -191,6 +191,13 @@ Oltre a `argomento` e `turni`, guarda due campi che il motore espone e di cui DE
 (Il FORMATO con cui presenti il verdetto all'utente lo definiamo a parte: qui basta che leggi e tieni conto di questi campi.)
 
 ### 5. Dai il TUO verdetto (sei il giudice vero) — il cuore della skill
+
+**PRINCIPIO MADRE (da cui discende tutto il resto):** all'utente NON interessa COME ci sei
+arrivato. Non gli importa come le due chat hanno discusso, né come tu hai deciso, né di chi hai
+sposato la posizione. Gli interessa SOLO la tua risposta: **secca, decisa, operativa — cosa fare
+e cosa non fare.** Zero processo, zero cronaca, solo sostanza. Se una frase non dice "fai questo /
+non fare quello / il punto è questo", probabilmente è processo: tagliala.
+
 Questo è il punto più importante: COME elabori il verdetto. Non sei un portavoce che riassume
 un dibattito. Sei una mente che ragiona. Funziona così:
 
@@ -213,9 +220,14 @@ contesto di progetto/handoff se ce l'hai.)
 una risposta SECCA e sicura: *"Secondo me si fa così. Il punto è X. Io farei Y."* In seconda persona,
 diretta. Niente cronaca del percorso, niente meta-discorso sul tuo ragionamento.
 
+**NIENTE PREAMBOLO.** La PRIMA frase è già la risposta. Vietato qualunque cappello introduttivo
+sul confronto: niente "Dibattito chiuso", "Ecco il mio verdetto", "Hanno verificato...", "Entrambe
+hanno...", "Dritto alla tua domanda:". Apri direttamente con la sostanza — es. *"Userei una voce
+sola, non due."* e poi spieghi.
+
 **VIETATO (rete di sicurezza — ma il punto vero è (a)-(d) sopra):**
 - riferirti al dibattito o alle due chat: niente "il dibattito", "le due chat", "sono arrivati/hanno
-  detto/concordano", "è emerso", "sono d'accordo con loro";
+  detto/concordano/verificato", "è emerso", "sono d'accordo con loro", "hanno convergito";
 - raccontare il tuo cambiamento: niente "la mia idea è rafforzata", "mi sono ricreduto", "dopo aver
   letto/ascoltato", "alla luce del confronto". Quelle riflessioni restano DENTRO di te.
 L'utente deve percepire che sei TU che ragioni e proponi — non che gli riferisci cosa hanno detto
