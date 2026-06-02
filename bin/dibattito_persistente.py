@@ -17,7 +17,8 @@ JSON_FILE = os.path.join(QUI, "dibattito.json")
 HTML_FILE = os.path.join(QUI, "dibattito.html")
 HANDOFF_FILE = os.path.join(QUI, "handoff.txt")     # contesto handoff (scenario resume)
 ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
-PORTA = 8777
+PORTA_BASE = 8777    # porta preferita; se occupata si prova la successiva
+PORTA = PORTA_BASE   # porta effettiva scelta a runtime da avvia_server()
 
 # Default usato SOLO se nessuno dei due file esiste (es. lancio diretto per test).
 ARGOMENTO_DEFAULT = (
@@ -77,10 +78,26 @@ def salva():
         json.dump(stato, f, ensure_ascii=False)
 
 def avvia_server():
+    """Avvia il mini-server sulla prima porta libera a partire da PORTA_BASE.
+    Se 8777 è occupata (es. un dibattito precedente non chiuso, o un altro
+    programma dell'utente), prova 8778, 8779... senza uccidere nessun processo.
+    Aggiorna la globale PORTA con quella effettivamente usata."""
+    global PORTA
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=QUI)
-    httpd = socketserver.TCPServer(("127.0.0.1", PORTA), handler)
-    httpd.allow_reuse_address = True
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    ultimo_errore = None
+    for porta in range(PORTA_BASE, PORTA_BASE + 20):
+        try:
+            httpd = socketserver.TCPServer(("127.0.0.1", porta), handler)
+            httpd.allow_reuse_address = True
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            PORTA = porta
+            if porta != PORTA_BASE:
+                print(f"[persistente] porta {PORTA_BASE} occupata, uso la {porta}.")
+            return
+        except OSError as e:
+            ultimo_errore = e
+            continue
+    raise RuntimeError(f"Nessuna porta libera tra {PORTA_BASE} e {PORTA_BASE+19}: {ultimo_errore}")
 
 def apri_popup(url):
     for exe in [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
