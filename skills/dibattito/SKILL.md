@@ -1,6 +1,6 @@
 ---
 name: dibattito
-description: Fai dibattere due AI pari (propositiva vs avvocato del diavolo) su una domanda, poi tu — la chat operativa — leggi il dibattito, dai il tuo verdetto rispondendo alla domanda iniziale, e (solo dopo OK utente) agisci. Usa quando l'utente vuole stressare una decisione con un confronto critico prima di deciderla.
+description: Fai dibattere due AI pari (stesso ruolo: ognuna propone e critica) su una domanda, poi tu — la chat operativa — leggi il dibattito, dai il tuo verdetto rispondendo alla domanda iniziale, e (solo dopo OK utente) agisci. Usa quando l'utente vuole stressare una decisione con un confronto critico prima di deciderla.
 ---
 
 # Skill: /dibattito
@@ -77,7 +77,7 @@ Esegui con Bash (run_in_background):
 ```
 python -u dibattito_persistente.py
 ```
-Lo script: apre la finestrella live (l'utente vede le due AI dibattere), fa girare il dibattito tra CHAT-1 (propositiva) e CHAT-2 (avvocato del diavolo) con protocollo timbri, e quando convergono ([DISCUSSIONE CHIUSA]) scrive tutto in `dibattito.json`.
+Lo script: apre la finestrella live (l'utente vede le due AI dibattere), fa girare il dibattito tra CHAT-1 e CHAT-2 — due pari con lo stesso ruolo (ognuna propone e critica) — con protocollo timbri, e quando convergono ([DISCUSSIONE CHIUSA]) scrive tutto in `dibattito.json`.
 
 > NOTA: questo script ha già un suo "giudice" interno via `claude -p`. Per la versione operativa, IGNORA quel verdetto interno: il vero giudice sei TU (vedi punto 5). Va bene lasciarlo girare.
 

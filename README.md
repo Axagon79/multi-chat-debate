@@ -81,7 +81,7 @@ Poi `/reload-plugins` (se richiesto) e la skill è pronta. **Niente cartelle da 
 3. **A chat pulita**, due strade:
    - **`/handoff:resume`** → le tre chat dibatteranno conoscendo il contesto del progetto;
    - **scrivi direttamente la domanda** → si dibatte su quella (l'handoff è opzionale).
-4. Si apre una finestrella live: due AI dibattono (propositiva vs avvocato del diavolo) col protocollo dei timbri.
+4. Si apre una finestrella live: due AI **pari** dibattono (stesso ruolo: ognuna propone e critica) col protocollo dei timbri.
 5. A convergenza, la chat (coordinatore) ti dà il **verdetto** rispondendo alla tua domanda — e agisce solo dopo il tuo OK.
 
 > **Dove cerca l'handoff:** il plugin cerca `HANDOFF.md` nella cartella di lavoro corrente; se
