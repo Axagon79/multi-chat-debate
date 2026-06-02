@@ -156,15 +156,29 @@ Non scrivere mai `bin/handoff.txt` prima della conferma esplicita dell'utente su
 esattamente:
 > L'handoff va inserito a chat pulita.
 
-### 3. Lancia il dibattito in background
-Esegui con Bash (run_in_background):
+### 3. Lancia il dibattito in background AGGANCIATO (così ti risvegli a fine)
+Esegui il motore con Bash **in background** (`run_in_background: true`):
 ```
 python -u dibattito_persistente.py
 ```
-Lo script: apre la finestrella live (l'utente vede le due AI dibattere), fa girare il dibattito tra CHAT-1 e CHAT-2 — due pari con lo stesso ruolo (ognuna propone e critica) — con protocollo timbri, e quando convergono ([DISCUSSIONE CHIUSA]) scrive tutto in `dibattito.json`. Il motore NON ha un giudice interno: il giudice sei TU (punto 5).
+IMPORTANTE: lancialo come **task in background agganciato a questa sessione** (lo strumento
+Bash con run_in_background). NON staccarlo/dimenticarlo: deve restare collegato a te, perché
+così — quando il dibattito finisce — **ricevi automaticamente una notifica di completamento**
+e ti risvegli DA SOLO per dare il verdetto, senza che l'utente debba chiederti nulla.
 
-### 4. Attendi e leggi il risultato
-Aspetta che `dibattito.json` contenga `"stato": "chiusa"` (o che lo script segnali la fine). Poi leggi `dibattito.json`. Oltre a `argomento` e `turni` (il dibattito completo), guarda due campi che il motore espone e di cui DEVI tener conto:
+Mentre il dibattito gira, l'utente VEDE le due AI dibattere nella finestrella live e **può
+continuare a chattare con te**. Tu resti disponibile: rispondi normalmente. Il motore fa girare
+CHAT-1 e CHAT-2 (due pari, stesso ruolo) col protocollo timbri e scrive tutto in `dibattito.json`.
+Niente giudice interno: il giudice sei TU (punto 5).
+
+### 4. Al risveglio (notifica di completamento) leggi il risultato
+Quando arriva la **notifica che il task del dibattito è completato**, ti risvegli da solo: NON
+aspettare che l'utente ti scriva. Leggi `dibattito.json`. Controlla `stato`:
+- `"chiusa"` → dibattito concluso bene, procedi al verdetto;
+- `"interrotto"` → vedi `nota_timeout`: una chat non ha risposto in tempo, il dibattito è
+  incompleto; dillo all'utente e dai comunque la tua lettura di quel che c'è.
+
+Oltre a `argomento` e `turni`, guarda due campi che il motore espone e di cui DEVI tener conto:
 - **`esito_chiusura`**: come si è chiuso il confronto. `{"tipo": "disaccordo", "oggetto": ...}` = avevano divergito su quell'oggetto e poi convergono; `{"tipo": "convergenza", ...}` = erano d'accordo da subito, con quel motivo; `{"tipo": "ambiguo", ...}` = **anomalia**: hanno dichiarato sia disaccordo sia convergenza (confronto confuso). Se è `ambiguo`, segnalalo all'utente come cautela.
 - **`nota_lenti`** (se presente): le lenti che avevi coniato NON sono arrivate ai dibattenti (lente spaiata). Il dibattito è partito senza tensione: tienine conto e, se serve, segnalalo.
 
