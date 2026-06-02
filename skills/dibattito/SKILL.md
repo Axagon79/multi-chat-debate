@@ -24,12 +24,28 @@ Apri con un messaggio **corto e intuitivo**, esattamente così:
 > **Modalità dibattito attiva.**
 > Inserisci la skill handoff, oppure comincia la chat.
 
-Niente spiegoni, niente riferimenti a progetti specifici. Poi:
-- se l'utente lancia `/handoff:resume`, avrai il contesto del progetto per impostare bene il dibattito e dare il verdetto;
-- se l'utente scrive direttamente la domanda, parti da quella (l'handoff è opzionale, il dibattito funziona anche senza).
+Niente spiegoni, niente riferimenti a progetti specifici. Da qui, **a chat pulita**, due strade mutuamente esclusive:
+- **`/handoff:resume`** → il dibattito userà il contesto del progetto (scenario handoff);
+- **l'utente scrive direttamente la domanda** → si parte da quella (l'handoff è opzionale).
 
-### 2. Imposta l'argomento nello script
-Apri `dibattito_persistente.py` e sostituisci il valore della variabile `ARGOMENTO` con la domanda dell'utente (Edit mirato sulla riga `ARGOMENTO = (...)`). NON cambiare altro.
+### 2. Imposta il contesto via FILE (non toccare il motore)
+Il motore (`dibattito_persistente.py`) legge all'avvio due file nella stessa cartella `bin/`:
+`handoff.txt` (contesto handoff, ha la PRECEDENZA) e `argomento.txt` (domanda a mano).
+Tu NON modifichi più `ARGOMENTO` dentro lo script: scrivi il file giusto.
+
+**Pulizia obbligatoria PRIMA di scrivere** (così esiste sempre un solo file alla volta):
+cancella sia `bin/handoff.txt` sia `bin/argomento.txt` se presenti, poi scrivi.
+
+- **Strada handoff** — l'utente ha appena fatto `/handoff:resume` a chat pulita:
+  scrivi in `bin/handoff.txt` il **testo completo dell'handoff** appena caricato.
+  Il motore lo userà sia come argomento sia come contesto delle tre chat.
+- **Strada argomento a mano** — l'utente ha scritto la domanda:
+  scrivi in `bin/argomento.txt` la domanda dell'utente (testo semplice, una o più righe).
+
+**BLOCCO — handoff solo a chat pulita.** Se l'utente ha GIÀ dato un argomento a mano
+(strada argomento) e poi prova `/handoff:resume`, NON fare nulla con l'handoff e rispondi
+esattamente:
+> L'handoff va inserito a chat pulita.
 
 ### 3. Lancia il dibattito in background
 Esegui con Bash (run_in_background):

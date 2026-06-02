@@ -15,14 +15,38 @@ from datetime import datetime
 QUI = os.path.dirname(os.path.abspath(__file__))
 JSON_FILE = os.path.join(QUI, "dibattito.json")
 HTML_FILE = os.path.join(QUI, "dibattito.html")
+HANDOFF_FILE = os.path.join(QUI, "handoff.txt")     # contesto handoff (scenario resume)
+ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
 PORTA = 8777
 
-ARGOMENTO = (
+# Default usato SOLO se nessuno dei due file esiste (es. lancio diretto per test).
+ARGOMENTO_DEFAULT = (
     "Nel Pattern Creator, i pronostici multi-motore (A+S=579, A+S+C=32) vanno "
     "mostrati come UNA voce 'Multi-sistema' o separati in due? A+S+C ha solo 32 "
     "campioni; la semplicità UX è la metrica di successo; ma 3 motori concordi è "
     "un segnale più forte."
 )
+
+def leggi_contesto():
+    """Decide l'argomento e l'eventuale contesto handoff leggendo i file scritti
+    dalla skill. Precedenza: handoff.txt vince su argomento.txt. Se nessuno esiste,
+    si parte sul default (lancio diretto / test). Il motore NON legge mai HANDOFF.md
+    da sé: l'handoff entra solo se la skill ha scritto handoff.txt (post /handoff:resume).
+    Ritorna (argomento, contesto_handoff_o_None)."""
+    if os.path.exists(HANDOFF_FILE):
+        with open(HANDOFF_FILE, encoding="utf-8") as f:
+            testo = f.read().strip()
+        if testo:
+            # In modalità handoff l'argomento del dibattito È il contenuto dell'handoff.
+            return testo, testo
+    if os.path.exists(ARGOMENTO_FILE):
+        with open(ARGOMENTO_FILE, encoding="utf-8") as f:
+            testo = f.read().strip()
+        if testo:
+            return testo, None
+    return ARGOMENTO_DEFAULT, None
+
+ARGOMENTO, CONTESTO_HANDOFF = leggi_contesto()
 MAX_TURNI = 6
 
 REGOLE = ("REGOLE: rispondi in 2-4 frasi nel merito. Alla fine, su riga a parte, "
@@ -30,9 +54,19 @@ REGOLE = ("REGOLE: rispondi in 2-4 frasi nel merito. Alla fine, su riga a parte,
     "questa discussione chiusa o aperta?'. Se l'altro ha proposto di chiudere e sei "
     "d'accordo, metti direttamente [DISCUSSIONE CHIUSA].")
 
-SISTEMA_1 = ("Sei CHAT-1, ruolo PROPOSITIVO in un dibattito. Sostieni una posizione, "
+# Se la skill ha caricato un handoff, lo anteponiamo ai prompt di sistema delle due
+# chat (e del giudice, più sotto) così alla NASCITA conoscono già il contesto progetto.
+# Senza handoff, PREFISSO_CONTESTO è vuoto e tutto resta identico a prima.
+PREFISSO_CONTESTO = (
+    "CONTESTO DEL PROGETTO (handoff caricato dall'utente, leggilo e tienine conto "
+    "in tutto il dibattito):\n\n" + CONTESTO_HANDOFF + "\n\n---\n\n"
+) if CONTESTO_HANDOFF else ""
+
+SISTEMA_1 = (PREFISSO_CONTESTO +
+    "Sei CHAT-1, ruolo PROPOSITIVO in un dibattito. Sostieni una posizione, "
     "ma cambi idea se l'altro porta argomenti validi. " + REGOLE)
-SISTEMA_2 = ("Sei CHAT-2, AVVOCATO DEL DIAVOLO in un dibattito. Cerchi i punti deboli, "
+SISTEMA_2 = (PREFISSO_CONTESTO +
+    "Sei CHAT-2, AVVOCATO DEL DIAVOLO in un dibattito. Cerchi i punti deboli, "
     "ma se l'altro ha ragione lo riconosci. " + REGOLE)
 
 stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None}
@@ -111,6 +145,7 @@ def main():
     stato["typing"] = "giudice"; salva()
     storia = "\n\n".join(f"{'CHAT-1' if t['lato']=='c1' else 'CHAT-2'}: {t['testo']}" for t in stato["turni"])
     prompt_g = (
+        PREFISSO_CONTESTO +
         "Sei un consulente. Quello sotto NON è un dialogo tra due persone: è il "
         "ragionamento di UNA persona (l'utente) che si è contraddetta esplorando il "
         "problema. Ignora i nomi CHAT-1/CHAT-2. RISPONDI DIRETTAMENTE ALLA DOMANDA "
