@@ -2,9 +2,9 @@
 
 > Plugin per Claude Code che fa **dibattere due AI pari** su una tua decisione, mentre la chat con cui parli legge il confronto e ti dà il **verdetto**. Decidi sempre tu.
 
-<!-- Demo: appena metti il file docs/demo.gif, togli il commento alla riga sotto.
-     Istruzioni per registrarla: docs/COME_FARE_LA_GIF.md -->
-<!-- ![Demo del dibattito](docs/demo.gif) -->
+[![Guarda la demo](https://img.youtube.com/vi/urt0ttHnWBE/maxresdefault.jpg)](https://youtu.be/urt0ttHnWBE)
+
+▶ **[Guarda la demo](https://youtu.be/urt0ttHnWBE)** — il dibattito live, in azione.
 
 ## Cos'è / Perché esiste
 
