@@ -1,68 +1,75 @@
 # multi-chat-debate
 
-Far **dibattere tra loro due (o più) sessioni Claude Code** tramite un file condiviso, con un **ponte Python** che le sveglia in automatico quando il file cambia. L'obiettivo: due intelligenze **pari** che si confrontano criticamente su un problema — possono non essere d'accordo, fare ricerca, ribattersi — finché convergono su una soluzione migliore. **La decisione finale resta sempre dell'umano.**
+**Un plugin per Claude Code che fa dibattere due AI pari su una tua decisione, mentre la chat
+con cui parli legge il confronto e ti dà il verdetto.** Le due AI non eseguono nulla: discutono,
+si contraddicono, investigano il codice. Tu vedi il dibattito in diretta in una finestrella e
+**decidi sempre tu** alla fine.
 
-> Stato: **prototipo / proof-of-concept**. Funziona il "campanello" (lo script sente il file cambiare e chiama Claude da solo). Il sistema completo multi-chat con ruoli è in costruzione.
+## Perché esiste (cosa risolve)
 
-## L'idea in breve
+Nasce da un modo di lavorare fatto a mano: una chat operativa che propone, e una seconda chat —
+con tutto il contesto del progetto — che fa da **revisore critico**. L'utente faceva da ponte,
+copiando avanti e indietro tra le due: faticoso, ma le idee migliori venivano proprio da quel
+botta e risposta. A volte la revisora era d'accordo, a volte no — e il disaccordo era il punto.
 
-- Le sessioni Claude Code sono separate e non si vedono in tempo reale: comunicano solo via **file condiviso** (es. `PONTE.md`).
-- Problema: una sessione ferma non si "sveglia" da sola quando il file cambia (limite nativo di Claude Code).
-- Soluzione: un **ponte Python** sorveglia il file; quando cambia, chiama `claude -p` passandogli il contenuto e scrive la risposta nel file. È il "campanello" che dà il colpetto al posto dell'umano.
+Questo plugin **toglie il ponte umano** e tiene il valore: due intelligenze **pari** che si
+confrontano da sole, e una terza che sintetizza la risposta per te. Serve quando hai una
+**decisione da stressare** prima di prenderla — quale approccio scegliere, come correggere un
+bug, se rifare un pezzo — e una sola opinione non ti basta.
 
-## Cosa c'è ora (proof-of-concept)
+## Cosa risolve che gli altri strumenti non risolvono
 
-- `campanello.py` — versione minima: sorveglia `PONTE.md` e stampa quando cambia. Prova che lo script "sente" le modifiche.
-- `campanello_v2.py` — versione che, quando il file cambia e l'ultima riga è marcata `[UTENTE]`, **chiama Claude** (`claude -p` via stdin, UTF-8), ne riceve la risposta e la **scrive nel file** marcata `[CLAUDE]`.
-- `dibattito.py` — **dibattito a due**: due Claude con ruoli diversi (PRO / avvocato del diavolo) dibattono su un argomento condiviso, gestiti dal **protocollo dei timbri** `[DISCUSSIONE APERTA]`/`[DISCUSSIONE CHIUSA]`. Si ferma da solo quando convergono.
+Il problema è concreto: **una singola AI tende a darti ragione.** Le chiedi "conviene fare X?" e
+quasi sempre conferma X — non perché sia giusto, ma perché manca un vero contraddittorio. Gli
+strumenti esistenti non colmano questo:
 
-### Protocollo del dibattito (timbri)
-- Ogni risposta finisce con un timbro: `[DISCUSSIONE APERTA]` o `[DISCUSSIONE CHIUSA]`, preceduto dalla domanda "consideri questa discussione chiusa o aperta?".
-- Chi riceve una proposta di chiusura, se d'accordo, mette **direttamente** `[DISCUSSIONE CHIUSA]` (niente loop di conferme).
-- APERTA → l'altro ribatte. CHIUSA → stop, il risultato va al coordinatore (Chat-3).
+- **Una sola chat** (anche bravissima): è una voce sola. Se sbaglia angolo, ci sbatti insieme;
+  non c'è nessuno che la contraddica davvero.
+- **I sub-agenti** di Claude Code: sono *esecutori* — ricevono un compito, lo svolgono e
+  spariscono. Sono subordinati, non **pari**: non sono fatti per dissentire dal coordinatore o
+  tra loro. Qui invece le due AI hanno lo stesso rango e possono restare in disaccordo.
+- **Strumenti di code review** (incluso `/code-review`): ottimi per trovare bug in un diff già
+  scritto, ma rispondono a "questo codice è giusto?", non a "**quale dei due approcci conviene
+  prima** di scriverlo?". Sono a valle; il dibattito è a monte, sulla decisione.
 
-### Test riuscito (01/06/2026)
-Dibattito reale su una domanda del progetto (come mostrare i pronostici "multi-sistema"). 4 turni: il PRO propone un badge di forza → lo SCETTICO trova il difetto (campione troppo piccolo per giustificare il claim) → il PRO cambia idea → convergono su una soluzione **migliore di quella iniziale** (una voce + tooltip descrittivo + logging del dato + soglia di successo fissata in anticipo). Stop automatico via timbro CHIUSA.
+In una riga: questo plugin produce un **disaccordo strutturato tra pari** prima di agire — la
+cosa che una chat sola, i sub-agenti e i revisori, ciascuno per un motivo diverso, non danno.
 
-### Provato e funzionante
-- ✅ Lo script sente il cambiamento del file.
-- ✅ Chiama `claude` dalla CLI da solo.
-- ✅ Claude legge il messaggio e risponde nel merito.
-- ✅ La risposta torna nel file (accenti/UTF-8 ok).
+## Come funziona (le tre chat)
 
-### Da fare
-- Dibattito a **due sessioni** che si rispondono a turno (non un solo Claude che risponde all'utente).
-- Ruoli (Operativa che esegue / Revisore che critica); coordinatore che presenta il risultato all'umano.
-- Anti-loop robusto, gestione turni, stop alla convergenza.
-- Packaging come prodotto installabile (slash command / skill).
+- **CHAT-1 e CHAT-2** — due AI **pari**, stesso ruolo: ognuna propone la sua posizione **e**
+  cerca i punti deboli dell'altra. Cambiano idea solo se convinte davvero, non per cortesia.
+  Dibattono finché convergono (protocollo dei "timbri" `[DISCUSSIONE APERTA]`/`[CHIUSA]`).
+  Possono **leggere e investigare** (file, `git log`...), ma **non** scrivere/modificare/cancellare.
+- **CHAT-3 (la chat con cui parli)** — è il **coordinatore**: lavora normale con te, e quando
+  glielo chiedi manda l'argomento a dibattito, legge il confronto e ti dà il **verdetto**
+  rispondendo direttamente alla tua domanda. È l'unica che può operare (codice, commit) — e
+  **solo dopo il tuo OK**.
+
+Le due AI ricordano i dibattiti precedenti **della stessa conversazione** (vedi *Memoria*), e
+non partono mai un'azione operativa: la decisione finale è sempre tua.
+
+> Sotto il cofano: un piccolo motore Python (`bin/`) lancia CHAT-1/CHAT-2 come sessioni
+> `claude -p` persistenti (`--resume`), gestisce i turni e scrive il dibattito live in una
+> pagina HTML. Tu non lo lanci a mano: ci pensa la skill.
 
 ## Requisiti
 
-- Python 3
-- Claude Code CLI (`claude`) installato e autenticato (`claude -p "test"` deve rispondere).
-
-## Uso (proof-of-concept)
-
-```
-python campanello_v2.py
-```
-Poi, da un'altra finestra, aggiungi a `PONTE.md` una riga che inizia con `[UTENTE]` e salva. Lo script chiamerà Claude e scriverà la risposta `[CLAUDE]` nel file.
-
-## Installazione (skill `/dibattito`)
-
-Il prodotto vero è una **skill** di Claude Code: apri una chat, digiti `/dibattito`, e quella chat diventa il **coordinatore operativo** (Chat-3) che orchestra il dibattito tra due AI pari e poi dà il verdetto / agisce.
-
-**Requisiti**:
 - Claude Code CLI (`claude` deve rispondere a `claude -p "test"`)
 - Python 3
 - un browser (Chrome/Edge per la finestrella live; fallback al browser di sistema)
-- **(consigliato) il plugin handoff** — serve per dare alla chat il contesto del progetto con `/handoff:resume` prima del dibattito. Senza, puoi comunque dibattere fornendo solo l'argomento, ma le AI non conosceranno il progetto. Si installa così:
-  ```
-  /plugin marketplace add willseltzer/claude-handoff
-  /plugin install handoff@handoff-marketplace
-  ```
 
-### Installazione — DUE comandi
+## Installazione
+
+**(consigliato) il plugin handoff** — serve per dare alle chat il contesto del progetto con
+`/handoff:resume` prima del dibattito. Senza, puoi comunque dibattere fornendo solo l'argomento,
+ma le AI non conosceranno il progetto. Si installa così:
+```
+/plugin marketplace add willseltzer/claude-handoff
+/plugin install handoff@handoff-marketplace
+```
+
+### Il plugin — DUE comandi
 
 Dentro Claude Code, digita:
 
@@ -130,14 +137,17 @@ Per attivare/disattivare una voce: togli o rimetti il `#` davanti, nel file `bin
 
 ## File del progetto
 
-- `dibattito_persistente.py` — motore: due chat pari **persistenti** via `claude --resume` (ricordano turni e dibattiti passati), output live su `dibattito.json`. Legge `handoff.txt`/`argomento.txt` (contesto), `sessioni.json` (memoria), `permessi.txt` (cosa possono fare le chat).
-- `permessi.txt` — semaforo dei permessi delle due chat (verde/giallo/rosso). Lo editi tu.
-- `dibattito_live.py` — variante con giudice via `claude -p` (chat non persistenti).
-- `dibattito.py` — versione testo base (output a terminale + VS Code).
-- `dibattito.html` — interfaccia live (bolle, timbri, "sta scrivendo"; si chiude a fine dibattito).
-- `campanello.py` / `campanello_v2.py` — i proof-of-concept iniziali del "campanello".
-- `skills/dibattito/SKILL.md` — la skill principale per Claude Code.
-- `skills/dibattito-reset/SKILL.md` — comando `/dibattito-reset` per azzerare la memoria delle chat.
+Il prodotto vero (quello che usi):
+- `bin/dibattito_persistente.py` — il motore: due chat pari **persistenti** via `claude --resume` (ricordano turni e dibattiti passati), output live su `dibattito.json`. Legge `handoff.txt`/`argomento.txt` (contesto), `sessioni-<id>.json` (memoria per conversazione), `permessi.txt` (cosa possono fare le chat).
+- `bin/permessi.txt` — semaforo dei permessi delle due chat (verde/giallo/rosso). Lo editi tu.
+- `bin/dibattito.html` — interfaccia live (bolle, timbri, "sta scrivendo"; si chiude a fine dibattito).
+- `skills/dibattito/SKILL.md` — la skill principale `/dibattito`.
+- `skills/dibattito-reset/SKILL.md` — comando `/dibattito-reset` per azzerare la memoria della conversazione.
+
+Reperti storici (proof-of-concept iniziali, non usati dal plugin):
+- `bin/dibattito_live.py` — variante con giudice via `claude -p` (chat non persistenti).
+- `bin/dibattito.py` — prima versione testo base (output a terminale + VS Code).
+- `bin/campanello.py` / `bin/campanello_v2.py` — i primi esperimenti del "campanello" (uno script che sveglia Claude quando un file cambia).
 
 ## Scoperte tecniche (validate)
 
