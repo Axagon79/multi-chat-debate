@@ -20,7 +20,16 @@
     border-bottom: 1px solid #30363d;
   }
   header h1 { margin: 0 0 4px; font-size: 17px; }
-  header .arg { font-size: 12px; color: var(--dim); line-height: 1.4; }
+  /* argomento ad altezza FISSA: se lungo, scrolla dentro il suo riquadro e NON ruba
+     spazio al dibattito. Clic sul testo = espandi/comprimi. */
+  header .arg {
+    font-size: 12px; color: var(--dim); line-height: 1.4;
+    max-height: 4.4em; overflow-y: auto; cursor: pointer;
+    border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px;
+  }
+  header .arg.espanso { max-height: 40vh; }
+  header .arg::-webkit-scrollbar { width: 6px; }
+  header .arg::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
   header .stato { font-size: 12px; margin-top: 6px; font-weight: 700; }
   .aperta { color: var(--c1); } .chiusa { color: var(--ok); }
   #chat {
@@ -131,6 +140,9 @@ function escapeHtml(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':
 // Chrome ricorda la geometria delle finestre --app e ignora --window-size: forziamo
 // dimensione e POSIZIONE dal lato pagina (permesso sulle finestre --app). Calcoliamo
 // in proporzione allo schermo dell'utente — comoda ovunque — e centriamo la finestra.
+// clic sull'argomento = espandi/comprimi (per leggerlo tutto senza rubare spazio fisso)
+document.getElementById('arg').addEventListener('click', function(){ this.classList.toggle('espanso'); });
+
 try {
   const sw = screen.availWidth, sh = screen.availHeight;
   const w = Math.min(720, Math.round(sw * 0.42));   // larga ma non invadente
