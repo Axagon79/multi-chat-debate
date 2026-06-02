@@ -63,12 +63,17 @@ PREFISSO_CONTESTO = (
     "in tutto il dibattito):\n\n" + CONTESTO_HANDOFF + "\n\n---\n\n"
 ) if CONTESTO_HANDOFF else ""
 
-SISTEMA_1 = (PREFISSO_CONTESTO +
-    "Sei CHAT-1, ruolo PROPOSITIVO in un dibattito. Sostieni una posizione, "
-    "ma cambi idea se l'altro porta argomenti validi. " + REGOLE)
-SISTEMA_2 = (PREFISSO_CONTESTO +
-    "Sei CHAT-2, AVVOCATO DEL DIAVOLO in un dibattito. Cerchi i punti deboli, "
-    "ma se l'altro ha ragione lo riconosci. " + REGOLE)
+# Ruoli SIMMETRICI (pari): entrambe propongono E criticano. Nessuna è incastrata
+# nel ruolo del "difensore" che cede: si converge sull'argomento migliore, non sul
+# ruolo più aggressivo. È il modello del "sistema a due chat" da cui nasce il progetto.
+RUOLO_PARI = (
+    "in un confronto alla pari con un'altra AI. Non hai un ruolo fisso di difesa o "
+    "attacco: porti la TUA posizione migliore E allo stesso tempo cerchi i punti deboli "
+    "di quella dell'altra. Cambi idea solo se davvero convinto da un argomento valido, "
+    "non per cortesia; se resti convinto, tieni il punto e spiega perché. L'obiettivo "
+    "non è vincere ma far emergere la risposta migliore. " + REGOLE)
+SISTEMA_1 = PREFISSO_CONTESTO + "Sei CHAT-1, " + RUOLO_PARI
+SISTEMA_2 = PREFISSO_CONTESTO + "Sei CHAT-2, " + RUOLO_PARI
 
 stato = {"argomento": ARGOMENTO, "turni": [], "typing": None, "stato": "aperta", "verdetto": None}
 sessioni = {}  # ruolo -> session_id
