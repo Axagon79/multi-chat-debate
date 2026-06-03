@@ -24,6 +24,10 @@ PROGETTO_FILE = os.path.join(QUI, "progetto.txt")    # cartella del progetto da 
 CONTESTO_FILE = os.path.join(QUI, "contesto.txt")    # quadro completo (taccuino assemblato dalla chat-3), passato SEMPRE alle due chat
 INTERVENTO_FILE = os.path.join(QUI, "intervento.txt")  # voce del COORDINATORE da iniettare nel prossimo round (riga 1 opzionale: "da: c1"/"da: c2")
 
+def _taccuino_path():
+    """Il taccuino di QUESTA conversazione (stesso id usato per sessioni/round)."""
+    return os.path.join(QUI, f"taccuino-{_slug_sess()}.md")
+
 def _slug_sess():
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
     return "".join(c for c in sid if c.isalnum() or c in "-_") or "locale"
@@ -495,6 +499,25 @@ def prepara_dibattito():
         print(f"[persistente] NOTA lenti: {NOTA_LENTI}")
         stato["nota_lenti"] = NOTA_LENTI; salva()
 
+    # CONTESTO sempre garantito (anti-dimenticanza). Se la chat-3 NON ha scritto contesto.txt,
+    # il motore lo crea DA SOLO copiando il taccuino della conversazione (taccuino-<id>.md):
+    # ogni riga del taccuino è già auto-contenuta, quindi una copia-incolla basta. Così le due
+    # chat ricevono SEMPRE il contesto, anche se la chat-3 si dimentica di assemblarlo.
+    if not (CONTESTO_FILE and os.path.exists(CONTESTO_FILE)):
+        tacc = _taccuino_path()
+        if os.path.exists(tacc):
+            try:
+                with open(tacc, encoding="utf-8") as f:
+                    contenuto = f.read().strip()
+                if contenuto:
+                    intestazione = ("QUADRO DELLA CONVERSAZIONE (annotazioni cronologiche del "
+                                    "coordinatore: scoperte, decisioni, vincoli, punti aperti).\n\n")
+                    with open(CONTESTO_FILE, "w", encoding="utf-8") as f:
+                        f.write(intestazione + contenuto)
+                    print("[persistente] contesto.txt mancante: generato dal taccuino (fallback automatico).")
+            except Exception as e:
+                print(f"[persistente] non ho potuto generare contesto dal taccuino ({e})")
+
     # Messaggio di apertura del primo turno: istruzione di leggere il contesto + argomento.
     if CONTESTO_FILE and os.path.exists(CONTESTO_FILE):
         istruzione_ctx = (f"PRIMA di tutto, leggi con lo strumento Read il file:\n{CONTESTO_FILE}\n"
@@ -562,8 +585,7 @@ def esegui_round():
     salva()
 
     ultimo = rd["prossimo_messaggio"]
-    chiuso = False
-    esito_chiusura = None
+    stato.pop("proposta_chiusura", None)   # azzero: la proposta vale per il round corrente
 
     # INTERVENTO DEL COORDINATORE (terzo interlocutore). Se l'utente/chat-3 ha lasciato una
     # voce in intervento.txt, la inietto in QUESTO round: la chat che apre deve rispondere
@@ -625,60 +647,52 @@ def esegui_round():
         stato["typing"] = None
         stato["azioni_correnti"] = []
 
-        # DISSENSO FORZATO: la [DISCUSSIONE CHIUSA] è accettata solo con attrito sufficiente
-        # + timbro con oggetto. Altrimenti rifiuto parlante e si continua.
-        rifiuto = None
+        # LE CHAT NON CHIUDONO MAI DA SOLE: la chiusura la decide l'UTENTE (bottone End debate).
+        # Se una chat firma [DISCUSSIONE CHIUSA] valida (attrito + timbro con oggetto), NON
+        # chiudo il dibattito: lo registro come PROPOSTA di chiusura (esposta alla chat-3 e
+        # alla finestra) e vado comunque in PAUSA. L'utente poi sceglie: Continue (riapre,
+        # "non mi convince"), Ask coordinator, o End debate (chiude davvero).
         if "CHIUSA" in tb:
             ok_chiudi, motivo = chiusura_accettabile(stato["turni"], risposta)
             if ok_chiudi:
-                stato["stato"] = "chiusa"; chiuso = True
-                esito_chiusura = estrai_timbro(risposta)
-                print(f"   [chiusura ACCETTATA] {motivo}")
-                if con_lenti:
-                    attaccante_corrente = "c2" if attaccante_corrente == "c1" else "c1"
-                    salva_persistente()
-            else:
-                stato["turni"][-1]["timbro"] = "[DISCUSSIONE APERTA]"
-                rifiuto = motivo
-                print(f"   [chiusura RIFIUTATA] {motivo}")
+                # proposta di chiusura legittima: la segnalo ma NON chiudo
+                stato["proposta_chiusura"] = estrai_timbro(risposta)
+                print(f"   [proposta di chiusura dalle chat] {motivo} — decide l'utente")
+            # in entrambi i casi il timbro nel turno resta com'è (informativo); niente rifiuto
+            # forzato: se l'utente preme Continue, il prompt gli dirà di riaprire (vedi sotto).
         salva()
         print(f"{lato}: {pulisci(risposta)[:110]}...\n")
 
-        # messaggio per il prossimo turno
-        if rifiuto:
-            ultimo = (f"L'altro ha appena detto:\n\n{risposta}\n\n"
-                      f"⚠️ CHIUSURA RIFIUTATA dal moderatore: {rifiuto}.\n"
-                      f"Il confronto NON è finito: continua nel merito. Non scrivere "
-                      f"[DISCUSSIONE CHIUSA] finché non avrete almeno 2 interventi per "
-                      f"lato E un timbro [DISACCORDO REGISTRATO: oggetto] o "
-                      f"[CONVERGENZA GENUINA: oggetto] su una sola riga.")
-        else:
-            ultimo = f"L'altro ha appena detto:\n\n{risposta}\n\nRibatti (col timbro finale)."
-        if chiuso: break
+        # messaggio per il prossimo turno (semplice: l'altro replica). Il round prosegue
+        # comunque fino ai suoi 2 turni; non c'è più break su chiusura (le chat non chiudono).
+        ultimo = f"L'altro ha appena detto:\n\n{risposta}\n\nRibatti (col timbro finale)."
 
     # --- FINE ROUND -----------------------------------------------------------
-    if chiuso:
-        # dibattito concluso: esito alla chat-3, archivio, azzero lo stato a round.
-        stato["esito_chiusura"] = esito_chiusura
-        stato["typing"] = None; stato["stato"] = "chiusa"
-        archivio = archivia_dibattito()
-        if archivio: stato["archivio"] = archivio
-        salva()
-        print(f"\n[persistente] dibattito CONCLUSO (round {n_round}).")
-        if archivio: print(f"[persistente] archiviato in: {archivio}")
-        azzera_round()
+    # Il motore NON chiude mai il dibattito: va SEMPRE in pausa. La chiusura la decide
+    # l'utente (End debate, gestito dal ponte). Se le chat hanno proposto la chiusura,
+    # preparo il messaggio del prossimo round: se l'utente preme Continue lo stesso, vuol
+    # dire che NON è soddisfatto dell'accordo -> le chat devono riaprire e scavare ancora.
+    proposta = stato.get("proposta_chiusura")
+    if proposta:
+        prossimo_msg = (
+            "Avevate proposto di CHIUDERE, ma l'utente preme per continuare: vuol dire che "
+            "NON è convinto della conclusione raggiunta. Non ripetete 'siamo d'accordo': "
+            "rimettete in discussione l'accordo, cercate il punto debole che vi è sfuggito, "
+            "un'alternativa migliore o un caso che non avete considerato. Riaprite davvero.\n\n"
+            f"(Per riferimento, l'ultima posizione era:\n{ultimo})")
     else:
-        # round finito ma dibattito APERTO: salvo lo stato per la ripresa e muoio in PAUSA.
-        # 'prossimo_messaggio' è già pronto per chi aprirà il round dopo (ordine[0]).
-        rd.update({"round_fatti": n_round, "turni": stato["turni"],
-                   "prossimo_messaggio": ultimo,
-                   "costo_dibattito": stato["costo_dibattito"],
-                   "token_dibattito": stato["token_dibattito"]})
-        salva_round(rd)
-        stato["typing"] = None; stato["stato"] = "pausa"   # la chat-3/HTML legge 'pausa'
-        stato["round_fatti"] = n_round   # esposto alla finestra (numero round esatto)
-        salva()
-        print(f"\n[persistente] round {n_round} finito — PAUSA (dibattito ancora aperto).")
+        prossimo_msg = ultimo
+
+    rd.update({"round_fatti": n_round, "turni": stato["turni"],
+               "prossimo_messaggio": prossimo_msg,
+               "costo_dibattito": stato["costo_dibattito"],
+               "token_dibattito": stato["token_dibattito"]})
+    salva_round(rd)
+    stato["typing"] = None; stato["stato"] = "pausa"   # la chat-3/HTML legge 'pausa'
+    stato["round_fatti"] = n_round                     # esposto alla finestra
+    salva()
+    nota_p = " (le chat propongono la chiusura — decide l'utente)" if proposta else ""
+    print(f"\n[persistente] round {n_round} finito — PAUSA{nota_p}.")
 
     _spegni_con_margine()
 

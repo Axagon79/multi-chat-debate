@@ -70,8 +70,14 @@ def main():
             "[multi-chat-debate · taccuino] Se nell'ultimo scambio è emerso qualcosa che ricade "
             f"in uno di questi marker — {MARKER} — ANNOTALO SUBITO (prima di rispondere) con:\n"
             f"  python \"{os.path.join(BIN, 'taccuino.py')}\" aggiungi <MARKER> \"riga sintetica\"\n"
-            "Una riga col succo. " + vis + " Se non è emerso nulla di marcabile, "
-            "ignora questo promemoria e rispondi normalmente." + gia
+            "REGOLA DI SCRITTURA (importante): la riga deve essere AUTO-CONTENUTA — comprensibile "
+            "da chi NON ha seguito la conversazione. Il taccuino viene passato così com'è alle due "
+            "chat del dibattito: niente riferimenti vaghi ('il bug di prima', 'quella cosa', 'come "
+            "dicevamo'); scrivi il fatto per intero (cosa, dove, perché). Es. NO: 'risolto il "
+            "problema'; SÌ: 'risolto: la finestra restava cieca in pausa perché il server moriva "
+            "col motore — fix: backend ponte separato'. Una riga, ma completa e chiara da sola.\n"
+            + vis + " Se non è emerso nulla di marcabile, ignora questo promemoria e rispondi "
+            "normalmente." + gia
         )
         out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                       "additionalContext": promemoria}}

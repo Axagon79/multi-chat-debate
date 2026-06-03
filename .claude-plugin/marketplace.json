@@ -13,8 +13,8 @@
         "source": "github",
         "repo": "Axagon79/multi-chat-debate"
       },
-      "description": "Dibattito tra due AI (propositiva vs avvocato del diavolo) con coordinatore operativo. La decisione resta sempre dell'utente.",
-      "version": "0.1.0"
+      "description": "Dibattito a round tra due AI pari con coordinatore operativo: intervieni nel confronto, prosegui o chiudi quando vuoi. La decisione resta sempre dell'utente.",
+      "version": "0.3.0"
     }
   ]
 }

@@ -30,6 +30,7 @@ def _slug():
     return "".join(c for c in sid if c.isalnum() or c in "-_") or "locale"
 
 STOP_FILE = os.path.join(QUI, f"ponte-stop-{_slug()}")
+SVEGLIA_FILE = os.path.join(QUI, f"sveglia-coordinatore-{_slug()}")  # Ask coordinator lo scrive; la sentinella lo aspetta
 
 PORTA_BASE = 8777
 _lock = threading.Lock()
@@ -100,6 +101,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if not _in_pausa():
             return self._json(409, {"ok": False, "msg": "le chat stanno ancora parlando: aspetta fine round"})
+
+        if path == "/sveglia":
+            # Ask coordinator: scrivo il file che la sentinella (task agganciato della chat-3)
+            # sta aspettando. Quando la sentinella lo vede, TERMINA -> la sua fine sveglia la
+            # chat-3, che legge il dibattito e riassume. Il dibattito resta in pausa (vivo).
+            try:
+                with open(SVEGLIA_FILE, "w", encoding="utf-8") as f:
+                    f.write("ask")
+            except Exception as e:
+                return self._json(500, {"ok": False, "msg": f"non scritto: {e}"})
+            return self._json(200, {"ok": True, "msg": "coordinatore chiamato"})
 
         if path == "/prosegui":
             threading.Thread(target=_lancia_round, daemon=True).start()

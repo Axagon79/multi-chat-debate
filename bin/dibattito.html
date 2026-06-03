@@ -90,9 +90,12 @@
   #comandi .interv { display: flex; gap: 8px; }
   #comandi #txtInterv {
     flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--coord);
-    background: #1c1814; color: var(--txt); font-size: 13px; resize: vertical; min-height: 38px;
+    background: #1c1814; color: var(--txt); font-size: 13px; resize: none;
+    min-height: 40px; max-height: 140px; line-height: 1.4; overflow-y: auto;
     font-family: inherit;
   }
+  #comandi .interv { align-items: flex-end; }
+  #comandi #btnInterv { align-self: stretch; }
   #comandi #btnInterv { flex: 0 0 auto; border-color: var(--coord); }
   #comandi .nota { font-size: 10px; color: var(--dim); }
 </style>
@@ -104,6 +107,20 @@
     <div class="stato" id="stato"></div>
   </header>
   <div id="chat"></div>
+  <!-- PANNELLO COMANDI: appare solo a fine round (pausa). Tutto disabilitato mentre le chat
+       parlano, e dopo End debate (fino al prossimo dibattito). -->
+  <div id="comandi">
+    <div class="interv">
+      <textarea id="txtInterv" placeholder="Scrivi qui per intervenire nel dibattito (come COORDINATORE)…" rows="1"></textarea>
+      <button id="btnInterv">✋ Invia</button>
+    </div>
+    <div class="riga">
+      <button id="btnProsegui">▶ Continue</button>
+      <button id="btnAsk">🟡 Ask coordinator</button>
+      <button id="btnChiudi">⏹️ End debate</button>
+    </div>
+    <div class="nota" id="notaComandi"></div>
+  </div>
   <footer id="contatori"></footer>
 
 <script>
@@ -157,21 +174,31 @@ function render(d) {
   // dibattito.json e la memoria delle chat in sessioni-<id>.json.
   const st = document.getElementById('stato');
   if (d.stato === 'pausa') {
-    // round finito, dibattito ANCORA aperto: la finestra resta viva (NON si chiude),
-    // il controllo è nella chat col coordinatore (prosegui / intervieni / chiudi).
+    // round finito, dibattito ANCORA aperto: la finestra resta viva e il PANNELLO si attiva.
     const nr = d.round_fatti || Math.ceil(turni.length / 2);
-    st.textContent = `⏸️ Round ${nr} finito — in pausa. Decidi nella chat: prosegui / intervieni / chiudi.`;
+    st.textContent = `⏸️ Round ${nr} finito — tocca a te.`;
     st.className = 'stato aperta';
+    attivaPannello(true);
+  }
+  else if (d.stato === 'chiuso_utente') {
+    // End debate premuto: dibattito chiuso dall'utente. Pannello spento fino al prossimo.
+    st.textContent = '⏹️ Dibattito chiuso — il verdetto è nella chat';
+    st.className = 'stato chiusa';
+    attivaPannello(false);
   }
   else if (d.stato === 'chiusa' || d.stato === 'interrotto') {
     st.textContent = (d.stato === 'chiusa')
       ? '✅ Discussione CHIUSA — il verdetto è nella chat'
       : '⚠️ Dibattito interrotto (timeout) — vedi la chat';
     st.className = 'stato ' + (d.stato === 'chiusa' ? 'chiusa' : 'aperta');
-    avviaChiusura(d.archivio);   // SOLO a fine vero (chiusa/interrotto) la finestra si chiude da sola
+    attivaPannello(false);
   }
-  else if (turni.length) { st.textContent = '💬 Discussione in corso…'; st.className = 'stato aperta'; }
-  else { st.textContent = ''; }
+  else {
+    // le chat stanno parlando (o avvio): pannello presente ma DISABILITATO.
+    st.textContent = turni.length ? '💬 Le chat stanno discutendo…' : '';
+    st.className = 'stato aperta';
+    attivaPannello(false);
+  }
 
   // contatori: parziale (questo dibattito, sale in diretta) + generale (conversazione)
   const ft = document.getElementById('contatori');
@@ -186,33 +213,78 @@ function render(d) {
 
 function escapeHtml(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
 
-// A fine dibattito: mostra DOVE è stato salvato (percorso, con bottone copia), fa un
-// countdown e chiude la finestra. Il file resta: lo rileggi quando vuoi (o lo apre la
-// chat-3). window.close() funziona perché la pagina è aperta come app (--app).
-let chiusuraAvviata = false;
-function avviaChiusura(archivio) {
-  if (chiusuraAvviata) return;
-  chiusuraAvviata = true;
-  const ft = document.getElementById('contatori');
-  if (archivio) {
-    const box = document.createElement('div');
-    box.style.cssText = 'flex-basis:100%;margin-top:6px;color:var(--dim)';
-    box.innerHTML = `📁 Dibattito salvato — lo rileggi quando vuoi:<br>` +
-      `<code style="font-size:10px">${escapeHtml(archivio)}</code> ` +
-      `<button id="cp" style="font-size:10px;cursor:pointer">copia percorso</button>`;
-    ft.appendChild(box);
-    const b = document.getElementById('cp');
-    if (b) b.onclick = () => { navigator.clipboard.writeText(archivio); b.textContent = 'copiato ✓'; };
-  }
-  let s = 12;
-  const st = document.getElementById('stato');
-  const base = st.textContent;
-  const t = setInterval(() => {
-    s--;
-    st.textContent = `${base} — chiudo tra ${s}s`;
-    if (s <= 0) { clearInterval(t); window.close(); }
-  }, 1000);
+// --- PANNELLO COMANDI -----------------------------------------------------------------
+// Attiva/disattiva i comandi. Attivo SOLO a fine round (pausa). Dopo l'invio di un
+// intervento o un comando, blocco subito il pannello (un'azione per round): si riattiva
+// quando il prossimo round finisce (stato torna 'pausa').
+const $ = id => document.getElementById(id);
+let inviato = false;          // ho già mandato un comando in questo round? (anti doppio)
+let statoPrec = null;
+function attivaPannello(on){
+  const box = $('comandi');
+  box.classList.toggle('attivo', on);
+  // quando ENTRO in pausa (transizione), azzero 'inviato' così posso agire nel nuovo round
+  if (on && statoPrec !== 'pausa') inviato = false;
+  statoPrec = on ? 'pausa' : 'altro';
+  const abilita = on && !inviato;
+  for (const b of ['btnProsegui','btnAsk','btnChiudi','btnInterv']) $(b).disabled = !abilita;
+  $('txtInterv').disabled = !abilita;
+  $('notaComandi').textContent = on
+    ? 'Scrivi per intervenire, oppure usa i tasti. (un\'azione per round)'
+    : '';
 }
+async function post(url, body){
+  try {
+    const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+                               body: body ? JSON.stringify(body) : null});
+    return await r.json().catch(()=>({}));
+  } catch(e){ return {ok:false, msg:'backend non raggiungibile'}; }
+}
+function bloccaDopoInvio(msg){
+  inviato = true;
+  for (const b of ['btnProsegui','btnAsk','btnChiudi','btnInterv']) $(b).disabled = true;
+  $('txtInterv').disabled = true;
+  $('notaComandi').textContent = msg || 'inviato…';
+}
+// collegamenti
+$('btnProsegui').onclick = async () => { bloccaDopoInvio('round avviato…'); await post('/prosegui'); };
+$('btnInterv').onclick   = async () => {
+  const t = $('txtInterv').value.trim();
+  if (!t) return;
+  bloccaDopoInvio('intervento inviato…');
+  await post('/intervieni', {testo: t});
+  $('txtInterv').value = '';
+  $('txtInterv').style.height = '40px';   // torna all'altezza minima dopo l'invio
+};
+// Invio da tastiera = manda (Shift+Invio = a capo)
+$('txtInterv').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('btnInterv').click(); }
+});
+// auto-crescita in altezza mentre scrivi (fino al max-height del CSS, poi scrolla)
+function autoGrow(){ const t = $('txtInterv'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; }
+$('txtInterv').addEventListener('input', autoGrow);
+$('btnAsk').onclick    = async () => {
+  // "Ask coordinator": chiama l'endpoint /sveglia del ponte, che scrive il file-sveglia.
+  // La sentinella (task agganciato della chat-3) lo vede e TERMINA -> la sua fine sveglia
+  // il coordinatore, che legge tutti i round e ti spiega in chat. Il dibattito resta in pausa.
+  const r = await post('/sveglia');
+  $('notaComandi').textContent = r.ok
+    ? '🟡 Coordinatore chiamato: tra poco ti spiega nella chat (leggerà tutti i round).'
+    : '🟡 ' + (r.msg || 'Chiedi al coordinatore nella chat.');
+};
+$('btnChiudi').onclick = async () => {
+  if (!confirm('Chiudere il dibattito? (End debate) Il coordinatore ti darà il verdetto nella chat.')) return;
+  bloccaDopoInvio('dibattito chiuso.');
+  await post('/chiudi');
+};
+
+// PROTEZIONE X: se chiudi la finestra per sbaglio, chiedi conferma. Non perdi nulla
+// comunque (dibattito su file): puoi riaprire con l'URL finché il backend è acceso.
+window.addEventListener('beforeunload', e => {
+  e.preventDefault();
+  e.returnValue = 'Stai chiudendo la finestra del dibattito. Puoi riaprirla con l\'URL finché il backend è acceso.';
+  return e.returnValue;
+});
 
 // Chrome ricorda la geometria delle finestre --app e ignora --window-size: forziamo
 // dimensione e POSIZIONE dal lato pagina (permesso sulle finestre --app). Calcoliamo

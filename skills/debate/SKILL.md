@@ -19,11 +19,16 @@ della skill — `BIN = <base-skill>/../../bin` — e usalo come prefisso per OGN
 questa skill (es. `python <BIN>/dibattito_persistente.py`, `python <BIN>/taccuino.py ...`,
 scrivere `<BIN>/argomento.txt`, ecc.). Ovunque sotto leggi "`bin/...`", intendi "`<BIN>/...`".
 
-## Script motore
-Lo lanci (in background agganciato, vedi §3) con:
+## Come si lancia un dibattito (vedi §3 per i dettagli)
+Il dibattito a round è gestito dal **PONTE** (`ponte.py`), un backend sempre acceso. Quando
+l'utente vuole un dibattito (trigger §1bis), TU lanci in background agganciato, nell'ordine:
 ```
-python <BIN>/dibattito_persistente.py
+python -u <BIN>/ponte.py
+python -u <BIN>/attesa_coordinatore.py
 ```
+Il ponte apre la finestra, fa partire il primo round e gestisce i comandi del pannello (barra,
+Continue, Ask coordinator, End debate). La sentinella ti sveglia quando l'utente preme Ask
+coordinator. NON lanci più `dibattito_persistente.py` a mano: lo lancia il ponte a ogni round.
 
 ## Procedura
 
@@ -226,57 +231,64 @@ Non scrivere mai `bin/handoff.txt` prima della conferma esplicita dell'utente su
 esattamente:
 > L'handoff va inserito a chat pulita.
 
-### 3. Lancia il dibattito in background AGGANCIATO (così ti risvegli a fine)
-Esegui il motore con Bash **in background** (`run_in_background: true`), col percorso BIN
-calcolato (§ "Dove sta bin/"), senza cercarlo:
+### 3. Lancia il PONTE (backend) in background, poi la SENTINELLA (per Ask coordinator)
+Il dibattito a round è gestito da un **backend sempre acceso**, il PONTE (`ponte.py`): è lui
+che tiene viva la finestra, fa girare i round (lancia il motore quando serve) e riceve i
+comandi del pannello (barra di input, Continue, End debate, Ask coordinator). Tu NON lanci più
+il motore direttamente: lanci il ponte.
+
+**a) Lancia il ponte** in background AGGANCIATO (`run_in_background: true`):
 ```
-python -u <BIN>/dibattito_persistente.py
+python -u <BIN>/ponte.py
 ```
-IMPORTANTE: lancialo come **task in background agganciato a questa sessione** (lo strumento
-Bash con run_in_background). NON staccarlo/dimenticarlo: deve restare collegato a te, perché
-così — quando il **round** finisce — **ricevi automaticamente una notifica di completamento**
-e ti risvegli DA SOLO, senza che l'utente debba chiederti nulla.
+Il ponte apre la finestra e fa partire il **primo round** da solo. Resta vivo finché l'utente
+non preme End debate. NB: il ponte NON termina a ogni round (è il backend), quindi NON è la sua
+fine a svegliarti — per quello c'è la sentinella (sotto).
 
-**DIBATTITO A ROUND (importante).** Il motore NON fa tutto il dibattito in un colpo: fa **UN
-round** (2 turni — prima una chat, poi l'altra) e poi **MUORE**. La sua morte è il segnale che
-ti risveglia. Tu leggi com'è andato il round, lo riassumi all'utente e — al suo via — **rilanci
-lo stesso comando** per il round successivo (le due chat RICORDANO via `--resume`: il motore
-riprende da dove era, non ricomincia). Il dibattito procede così, un round alla volta, finché
-l'utente decide di chiudere o le due chat chiudono e l'utente conferma (vedi §4). Il primo lancio
-apre la finestra; i rilanci NON la riaprono (resta quella).
+**b) Lancia la SENTINELLA** in background AGGANCIATO (`run_in_background: true`):
+```
+python -u <BIN>/attesa_coordinatore.py
+```
+Questo è il task che ti SVEGLIA quando l'utente preme **Ask coordinator**. La sentinella resta
+ferma finché l'utente non preme quel bottone (il ponte scrive un file-sveglia); allora TERMINA,
+e la sua fine ti manda la notifica di completamento → **ti risvegli da solo**, leggi tutti i
+round e riassumi (vedi §4). Quando la sentinella termina, se il dibattito è ancora vivo
+**rilanciala** (stesso comando) così resta pronta per la prossima chiamata. Esce con stampato:
+`ask-coordinator` (l'utente ti ha chiamato → leggi e riassumi), `dibattito-chiuso` (End debate:
+non rilanciarla), `timeout` (scaduta senza richieste: rilanciala se il dibattito è vivo).
 
-Mentre il round gira, l'utente VEDE le due AI dibattere nella finestrella live e **può
-continuare a chattare con te**. Tu resti disponibile: rispondi normalmente. Il motore fa girare
-CHAT-1 e CHAT-2 (due pari, stesso ruolo) col protocollo timbri e scrive tutto in `dibattito.json`.
-Niente giudice interno: il giudice sei TU (punto 5).
+**DIBATTITO A ROUND.** Ogni round = 2 turni (una chat poi l'altra), poi PAUSA. Il dibattito
+NON si chiude da solo: le chat possono PROPORRE la chiusura (campo `proposta_chiusura`) ma
+decide l'utente. L'utente comanda dal pannello della finestra: barra di input (intervento
+COORDINATORE), Continue (round senza intervento), Ask coordinator (ti chiama), End debate
+(chiude). Mentre un round gira l'utente può chattare con te: resti disponibile.
 
-### 4. Al risveglio (fine di un round) leggi lo stato e DECIDI cosa fare
-Quando arriva la **notifica che il task è completato**, ti risvegli da solo: NON aspettare che
-l'utente ti scriva. Leggi `dibattito.json` e guarda `stato`. Sono TRE casi distinti:
+NON ti svegli a ogni round automaticamente: ti svegli SOLO quando l'utente preme Ask coordinator
+(via sentinella) o quando preme End debate (vedi §4). Così non lo inondi di riassunti.
 
-- **`"pausa"`** → un round è finito ma il dibattito è **ancora aperto**. NON è il verdetto.
-  Fai il **riassunto del round** (§4bis) e dai all'utente le sue opzioni: *prosegui / intervieni
-  / chiudi qui*. Poi:
-  - l'utente dice **prosegui** (o equivalenti: "vai", "avanti", "continua") → **rilancia lo
-    stesso comando** `python -u <BIN>/dibattito_persistente.py` (background agganciato): farà
-    il round successivo e ti risveglierai di nuovo. NON riscrivere argomento/contesto: il
-    dibattito è in corso, il motore riprende da solo.
-  - l'utente dice **chiudi qui / basta / dammi il verdetto** → NON rilanciare: passa al verdetto
-    (§5) sui turni accumulati finora, e poi azzera lo stato del dibattito (vedi nota sotto).
-  - l'utente **interviene** (vuole dire qualcosa alle due chat) → vedi §4quater (voce
-    COORDINATORE). Prepari l'intervento, lo scrivi in `bin/intervento.txt`, poi rilanci: nel
-    round successivo le due chat risponderanno PRIMA al coordinatore.
+### 4. Al risveglio leggi lo stato e DECIDI cosa fare
+Ti risvegli quando la **sentinella termina** (notifica di completamento). NON aspettare che
+l'utente ti scriva. La sentinella stampa il MOTIVO del risveglio:
+- **`ask-coordinator`** → l'utente ha premuto **Ask coordinator**: vuole il tuo parere. Leggi
+  `bin/dibattito.json` (contiene TUTTI i round) e dai la tua lettura — riassunto ragionato
+  dell'arco completo (§4bis) + il tuo parere da coordinatore. Il dibattito resta in **pausa**
+  (vivo): dopo, l'utente decide dalla finestra (Continue / barra / End debate). Poi **rilancia
+  la sentinella** (`python -u <BIN>/attesa_coordinatore.py`, background agganciato) così resta
+  pronta per la prossima chiamata.
+- **`dibattito-chiuso`** → l'utente ha premuto **End debate**: il dibattito è chiuso. Leggi
+  `dibattito.json`, dai il **verdetto finale** (§5). NON rilanciare la sentinella.
+- **`timeout`** → la sentinella è scaduta senza richieste. Se il dibattito è ancora vivo
+  (`bin/round-<id>.json` esiste), **rilancia la sentinella** in silenzio (non disturbare
+  l'utente). Se non c'è più, lascia stare.
 
-- **`"chiusa"`** → le due chat hanno **proposto la chiusura** (timbro valido). NON dare subito il
-  verdetto: la chiusura la valida l'UTENTE. Fai il riassunto del round e di' all'utente che le
-  due chat considerano chiuso il confronto, poi CHIEDI: *"confermi la chiusura (→ ti do il
-  verdetto) o le faccio continuare?"*.
-  - **conferma** → passa al verdetto (§5).
-  - **falle continuare** → **rilancia lo stesso comando** (il motore riapre un round; se l'utente
-    ha un motivo per cui non è chiuso, tienilo per quando l'intervento sarà attivo).
+Controlla anche `stato` in `dibattito.json`: `"pausa"` (round finito, vivo), `"chiuso_utente"`
+(End debate), `"interrotto"` (timeout di una chat: vedi `nota_timeout`, dibattito incompleto —
+dai comunque la tua lettura). Se vedi `proposta_chiusura` valorizzato, le due chat hanno
+proposto di chiudere: diglielo all'utente come informazione, ma decide lui (non chiudere tu).
 
-- **`"interrotto"`** → vedi `nota_timeout`: una chat non ha risposto in tempo, il dibattito è
-  incompleto; dillo all'utente e dai comunque la tua lettura di quel che c'è (verdetto §5).
+NON devi più rilanciare il motore o scrivere `intervento.txt` a mano per i comandi: ci pensa il
+PONTE (i bottoni e la barra della finestra). Il tuo compito al risveglio è solo LEGGERE e
+PARLARE all'utente (riassunto/parere/verdetto). L'unica cosa che rilanci è la SENTINELLA.
 
 **Nota — fine del dibattito.** Quando il dibattito finisce davvero (verdetto dato dopo chiusura
 confermata, oppure l'utente dice "basta"), il motore ha già azzerato il suo stato a round se la
@@ -307,10 +319,17 @@ dibattito si chiude (stato `chiusa`/`interrotto`) e quando dai il verdetto:
 (Il FORMATO con cui presenti il verdetto all'utente lo definiamo a parte: qui basta che leggi e tieni conto di questi campi.)
 
 ### 4quater. La voce del COORDINATORE (l'intervento nel dibattito)
-Quando il dibattito è in **pausa**, oltre a "prosegui" e "chiudi" l'utente può **intervenire**: far
-entrare una terza voce nel confronto. Tu (chat-3) sei quella voce — il **COORDINATORE**. Le due
-chat lo sanno (il loro prompt dichiara il terzo interlocutore) e, quando arriva un intervento,
-sono istruite a **rispondergli PRIMA**, nel merito, non a trattarlo come nota di passaggio.
+L'intervento nel dibattito entra come voce **COORDINATORE**: le due chat lo sanno (il loro prompt
+dichiara il terzo interlocutore) e sono istruite a **rispondergli PRIMA**, nel merito.
+
+**Due canali per l'intervento:**
+1. **Dalla finestra (canale principale)**: l'utente scrive nella **barra di input** del pannello
+   e preme Invia → il ponte lo inietta da solo. NON devi fare nulla: è già gestito.
+2. **Tramite te (su richiesta dell'utente in chat)**: se l'utente preferisce dettarti l'intervento
+   a parole (es. *"chiedigli perché non hanno guardato il file X"*, o vuole che TU indaghi prima),
+   tu lo formuli/investighi e lo scrivi in `bin/intervento.txt`, poi lo segnali all'utente di
+   premere Continue (o scrivi tu un comando di avvio round se serve). Il canale 2 è per quando
+   serve il tuo lavoro di coordinatore (investigare, scrivere meglio), non per il banale.
 
 **Due modi in cui nasce un intervento:**
 - **diretto dall'utente** — ti dice cosa vuole dire alle due chat (es. *"chiedigli perché non
@@ -326,10 +345,13 @@ sono istruite a **rispondergli PRIMA**, nel merito, non a trattarlo come nota di
    riparte** (quale chat apre il round dopo, utile se l'intervento smonta una delle due), metti
    come PRIMA riga `da: c1` oppure `da: c2`; poi, dalla riga sotto, il testo. Senza quella riga,
    riparte l'ordine normale.
-2. **Rilancia** `python -u <BIN>/dibattito_persistente.py` (background agganciato). Il motore legge
-   `intervento.txt`, lo CONSUMA (vale per un round solo), lo mostra nella finestra come bolla
-   centrale "🟡 COORDINATORE", e dice alla chat che apre di rispondergli per prima.
-3. Al risveglio (pausa del round successivo) riassumi com'è andata: hanno accolto o ribattuto?
+2. Fai partire il round chiamando il ponte (è già acceso): un POST a `/prosegui`. Da Bash:
+   `curl -s -X POST http://localhost:<PORTA>/prosegui` (la PORTA è quella del ponte, di norma
+   8777). Il motore al round successivo legge `intervento.txt`, lo CONSUMA (vale un round),
+   lo mostra come bolla centrale "🟡 COORDINATORE" e le chat gli rispondono per prime.
+   In alternativa più semplice: di' all'utente di premere **Continue** nella finestra (l'effetto
+   è identico — il round parte e usa l'intervento appena scritto).
+3. Quando l'utente preme Ask coordinator (o a fine, End debate) riassumi com'è andata.
 
 **Tono dell'intervento:** parli come il coordinatore — diretto, nel merito. Puoi accogliere,
 controbattere, chiedere di verificare, o "mettere zizzania" (sbilanciarti per stressarle: *"per
