@@ -234,22 +234,68 @@ python -u <BIN>/dibattito_persistente.py
 ```
 IMPORTANTE: lancialo come **task in background agganciato a questa sessione** (lo strumento
 Bash con run_in_background). NON staccarlo/dimenticarlo: deve restare collegato a te, perché
-così — quando il dibattito finisce — **ricevi automaticamente una notifica di completamento**
-e ti risvegli DA SOLO per dare il verdetto, senza che l'utente debba chiederti nulla.
+così — quando il **round** finisce — **ricevi automaticamente una notifica di completamento**
+e ti risvegli DA SOLO, senza che l'utente debba chiederti nulla.
 
-Mentre il dibattito gira, l'utente VEDE le due AI dibattere nella finestrella live e **può
+**DIBATTITO A ROUND (importante).** Il motore NON fa tutto il dibattito in un colpo: fa **UN
+round** (2 turni — prima una chat, poi l'altra) e poi **MUORE**. La sua morte è il segnale che
+ti risveglia. Tu leggi com'è andato il round, lo riassumi all'utente e — al suo via — **rilanci
+lo stesso comando** per il round successivo (le due chat RICORDANO via `--resume`: il motore
+riprende da dove era, non ricomincia). Il dibattito procede così, un round alla volta, finché
+l'utente decide di chiudere o le due chat chiudono e l'utente conferma (vedi §4). Il primo lancio
+apre la finestra; i rilanci NON la riaprono (resta quella).
+
+Mentre il round gira, l'utente VEDE le due AI dibattere nella finestrella live e **può
 continuare a chattare con te**. Tu resti disponibile: rispondi normalmente. Il motore fa girare
 CHAT-1 e CHAT-2 (due pari, stesso ruolo) col protocollo timbri e scrive tutto in `dibattito.json`.
 Niente giudice interno: il giudice sei TU (punto 5).
 
-### 4. Al risveglio (notifica di completamento) leggi il risultato
-Quando arriva la **notifica che il task del dibattito è completato**, ti risvegli da solo: NON
-aspettare che l'utente ti scriva. Leggi `dibattito.json`. Controlla `stato`:
-- `"chiusa"` → dibattito concluso bene, procedi al verdetto;
-- `"interrotto"` → vedi `nota_timeout`: una chat non ha risposto in tempo, il dibattito è
-  incompleto; dillo all'utente e dai comunque la tua lettura di quel che c'è.
+### 4. Al risveglio (fine di un round) leggi lo stato e DECIDI cosa fare
+Quando arriva la **notifica che il task è completato**, ti risvegli da solo: NON aspettare che
+l'utente ti scriva. Leggi `dibattito.json` e guarda `stato`. Sono TRE casi distinti:
 
-Oltre a `argomento` e `turni`, guarda due campi che il motore espone e di cui DEVI tener conto:
+- **`"pausa"`** → un round è finito ma il dibattito è **ancora aperto**. NON è il verdetto.
+  Fai il **riassunto del round** (§4bis) e dai all'utente le sue opzioni: *prosegui / intervieni
+  / chiudi qui*. Poi:
+  - l'utente dice **prosegui** (o equivalenti: "vai", "avanti", "continua") → **rilancia lo
+    stesso comando** `python -u <BIN>/dibattito_persistente.py` (background agganciato): farà
+    il round successivo e ti risveglierai di nuovo. NON riscrivere argomento/contesto: il
+    dibattito è in corso, il motore riprende da solo.
+  - l'utente dice **chiudi qui / basta / dammi il verdetto** → NON rilanciare: passa al verdetto
+    (§5) sui turni accumulati finora, e poi azzera lo stato del dibattito (vedi nota sotto).
+  - l'utente **interviene** (vuole dire qualcosa alle due chat) → vedi §4quater (voce
+    COORDINATORE). Prepari l'intervento, lo scrivi in `bin/intervento.txt`, poi rilanci: nel
+    round successivo le due chat risponderanno PRIMA al coordinatore.
+
+- **`"chiusa"`** → le due chat hanno **proposto la chiusura** (timbro valido). NON dare subito il
+  verdetto: la chiusura la valida l'UTENTE. Fai il riassunto del round e di' all'utente che le
+  due chat considerano chiuso il confronto, poi CHIEDI: *"confermi la chiusura (→ ti do il
+  verdetto) o le faccio continuare?"*.
+  - **conferma** → passa al verdetto (§5).
+  - **falle continuare** → **rilancia lo stesso comando** (il motore riapre un round; se l'utente
+    ha un motivo per cui non è chiuso, tienilo per quando l'intervento sarà attivo).
+
+- **`"interrotto"`** → vedi `nota_timeout`: una chat non ha risposto in tempo, il dibattito è
+  incompleto; dillo all'utente e dai comunque la tua lettura di quel che c'è (verdetto §5).
+
+**Nota — fine del dibattito.** Quando il dibattito finisce davvero (verdetto dato dopo chiusura
+confermata, oppure l'utente dice "basta"), il motore ha già azzerato il suo stato a round se la
+chiusura era valida; se invece chiudi tu a metà ("basta"), il prossimo `/debate` ripartirà da un
+argomento nuovo comunque (un dibattito nuovo sovrascrive lo stato). Non devi gestire file a mano.
+
+### 4bis. Il riassunto del round (breve, non cronaca)
+A ogni pausa, prima di dare le opzioni, scrivi all'utente un **riassunto del round** corto e
+utile a decidere — NON la cronaca completa, NON i testi integrali. Punta a 2-4 righe:
+- cosa ha sostenuto ciascuna chat in questo round (una riga a testa, il succo);
+- se è emerso un punto di accordo o di scontro netto, dillo;
+- se una chat ha fatto un'affermazione che TU sospetti sbagliata o non verificata, **segnalalo**
+  (è il momento in cui l'utente può decidere di intervenire o farti verificare).
+Resta nei panni del coordinatore: è il TUO sguardo sul round, non un verbale. Tieni in testa la
+tua idea (§5a) già da qui — il riassunto serve anche a te per maturare il verdetto finale.
+
+### 4ter. Campi del motore da tenere a mente (per chiusura e verdetto)
+Oltre a `argomento` e `turni`, il motore espone alcuni campi di cui DEVI tener conto quando il
+dibattito si chiude (stato `chiusa`/`interrotto`) e quando dai il verdetto:
 - **`esito_chiusura`**: come si è chiuso il confronto. `{"tipo": "disaccordo", "oggetto": ...}` = avevano divergito su quell'oggetto e poi convergono; `{"tipo": "convergenza", ...}` = erano d'accordo da subito, con quel motivo; `{"tipo": "ambiguo", ...}` = **anomalia**: hanno dichiarato sia disaccordo sia convergenza (confronto confuso). Se è `ambiguo`, segnalalo all'utente come cautela.
 - **`nota_lenti`** (se presente): le lenti che avevi coniato NON sono arrivate ai dibattenti (lente spaiata). Il dibattito è partito senza tensione: tienine conto e, se serve, segnalalo.
 - **`archivio`** (se presente): il percorso del file `.md` dove il dibattito è stato salvato per
@@ -259,6 +305,35 @@ Oltre a `argomento` e `turni`, guarda due campi che il motore espone e di cui DE
   dibattito, lo leggi da lì o da `dibattito.json`.
 
 (Il FORMATO con cui presenti il verdetto all'utente lo definiamo a parte: qui basta che leggi e tieni conto di questi campi.)
+
+### 4quater. La voce del COORDINATORE (l'intervento nel dibattito)
+Quando il dibattito è in **pausa**, oltre a "prosegui" e "chiudi" l'utente può **intervenire**: far
+entrare una terza voce nel confronto. Tu (chat-3) sei quella voce — il **COORDINATORE**. Le due
+chat lo sanno (il loro prompt dichiara il terzo interlocutore) e, quando arriva un intervento,
+sono istruite a **rispondergli PRIMA**, nel merito, non a trattarlo come nota di passaggio.
+
+**Due modi in cui nasce un intervento:**
+- **diretto dall'utente** — ti dice cosa vuole dire alle due chat (es. *"chiedigli perché non
+  hanno guardato il file X"*, *"secondo me CHAT-1 ha ragione, mettili alla prova"*). Tu lo
+  formuli in modo chiaro e tecnico (sai scriverlo meglio: nomi file, funzioni, righe) e lo inietti.
+- **investigativo, su richiesta dell'utente** — l'utente dubita di quello che hanno detto (*"ma è
+  vero che…? vai a controllare"*). Tu **investighi davvero** (leggi i file, le funzioni, verifichi
+  chi ha ragione), poi scrivi l'intervento basato su ciò che hai trovato. Durante l'indagine il
+  dibattito resta in pausa (è fermo: nessun timer scade).
+
+**Come iniettarlo (procedura):**
+1. Scrivi il testo dell'intervento in `bin/intervento.txt`. Se l'utente vuole scegliere **chi
+   riparte** (quale chat apre il round dopo, utile se l'intervento smonta una delle due), metti
+   come PRIMA riga `da: c1` oppure `da: c2`; poi, dalla riga sotto, il testo. Senza quella riga,
+   riparte l'ordine normale.
+2. **Rilancia** `python -u <BIN>/dibattito_persistente.py` (background agganciato). Il motore legge
+   `intervento.txt`, lo CONSUMA (vale per un round solo), lo mostra nella finestra come bolla
+   centrale "🟡 COORDINATORE", e dice alla chat che apre di rispondergli per prima.
+3. Al risveglio (pausa del round successivo) riassumi com'è andata: hanno accolto o ribattuto?
+
+**Tono dell'intervento:** parli come il coordinatore — diretto, nel merito. Puoi accogliere,
+controbattere, chiedere di verificare, o "mettere zizzania" (sbilanciarti per stressarle: *"per
+me CHAT-2 ha torto, difenditi"*). NON è un riassunto: è una voce che entra nel confronto.
 
 ### 5. Dai il TUO verdetto (sei il giudice vero) — il cuore della skill
 

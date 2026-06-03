@@ -7,7 +7,7 @@
 <style>
   :root {
     --bg: #0d1117; --panel: #161b22; --c1: #1f6feb; --c2: #db61a2;
-    --txt: #e6edf3; --dim: #8b949e; --ok: #2ea043;
+    --txt: #e6edf3; --dim: #8b949e; --ok: #2ea043; --coord: #d29922;
   }
   * { box-sizing: border-box; }
   body {
@@ -40,8 +40,14 @@
   @keyframes pop { from { opacity:0; transform: translateY(8px);} to {opacity:1; transform:none;} }
   .turno.c1 { align-self: flex-start; }
   .turno.c2 { align-self: flex-end; }
+  /* COORDINATORE (terzo interlocutore): bolla CENTRALE, distinta dalle due chat */
+  .turno.coord { align-self: center; max-width: 88%; text-align: center; }
   .nome { font-size: 11px; color: var(--dim); margin: 0 8px 4px; font-weight: 700; }
   .turno.c2 .nome { text-align: right; }
+  .turno.coord .nome { text-align: center; color: var(--coord); }
+  .coord .bolla {
+    background: #3a2d10; border: 1px solid var(--coord); border-radius: 14px; text-align: left;
+  }
   .bolla {
     padding: 12px 15px; border-radius: 16px; line-height: 1.5; font-size: 14px;
     white-space: pre-wrap; word-wrap: break-word;
@@ -67,6 +73,28 @@
     font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 10px;
   }
   footer .gen { opacity: .8; }
+  /* PANNELLO COMANDI (bottoni + riga di input): visibile solo in pausa. */
+  #comandi {
+    padding: 10px 16px; background: var(--panel); border-top: 1px solid #30363d;
+    display: none; flex-direction: column; gap: 8px;
+  }
+  #comandi.attivo { display: flex; }
+  #comandi .riga { display: flex; gap: 8px; }
+  #comandi button {
+    flex: 1; padding: 9px; border-radius: 8px; border: 1px solid #30363d;
+    background: #21262d; color: var(--txt); font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  #comandi button:hover { background: #2d333b; }
+  #btnProsegui { border-color: var(--c1); }
+  #btnChiudi { border-color: var(--ok); }
+  #comandi .interv { display: flex; gap: 8px; }
+  #comandi #txtInterv {
+    flex: 1; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--coord);
+    background: #1c1814; color: var(--txt); font-size: 13px; resize: vertical; min-height: 38px;
+    font-family: inherit;
+  }
+  #comandi #btnInterv { flex: 0 0 auto; border-color: var(--coord); }
+  #comandi .nota { font-size: 10px; color: var(--dim); }
 </style>
 </head>
 <body>
@@ -79,7 +107,7 @@
   <footer id="contatori"></footer>
 
 <script>
-const NOMI = { c1: "🔵 CHAT-1", c2: "🟣 CHAT-2" };
+const NOMI = { c1: "🔵 CHAT-1", c2: "🟣 CHAT-2", coord: "🟡 COORDINATORE" };
 
 async function tick() {
   try {
@@ -128,12 +156,19 @@ function render(d) {
   // così hai tutto il tempo di leggere. Chiuderla non perde nulla: il dibattito è in
   // dibattito.json e la memoria delle chat in sessioni-<id>.json.
   const st = document.getElementById('stato');
-  if (d.stato === 'chiusa' || d.stato === 'interrotto') {
+  if (d.stato === 'pausa') {
+    // round finito, dibattito ANCORA aperto: la finestra resta viva (NON si chiude),
+    // il controllo è nella chat col coordinatore (prosegui / intervieni / chiudi).
+    const nr = d.round_fatti || Math.ceil(turni.length / 2);
+    st.textContent = `⏸️ Round ${nr} finito — in pausa. Decidi nella chat: prosegui / intervieni / chiudi.`;
+    st.className = 'stato aperta';
+  }
+  else if (d.stato === 'chiusa' || d.stato === 'interrotto') {
     st.textContent = (d.stato === 'chiusa')
       ? '✅ Discussione CHIUSA — il verdetto è nella chat'
       : '⚠️ Dibattito interrotto (timeout) — vedi la chat';
     st.className = 'stato ' + (d.stato === 'chiusa' ? 'chiusa' : 'aperta');
-    avviaChiusura(d.archivio);   // a fine dibattito la finestra si chiude da sola
+    avviaChiusura(d.archivio);   // SOLO a fine vero (chiusa/interrotto) la finestra si chiude da sola
   }
   else if (turni.length) { st.textContent = '💬 Discussione in corso…'; st.className = 'stato aperta'; }
   else { st.textContent = ''; }

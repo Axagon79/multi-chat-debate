@@ -22,6 +22,7 @@ ARGOMENTO_FILE = os.path.join(QUI, "argomento.txt")  # argomento scritto a mano
 PERMESSI_FILE = os.path.join(QUI, "permessi.txt")    # strumenti/comandi che le due chat possono usare
 PROGETTO_FILE = os.path.join(QUI, "progetto.txt")    # cartella del progetto da investigare (cwd), scritta dalla skill
 CONTESTO_FILE = os.path.join(QUI, "contesto.txt")    # quadro completo (taccuino assemblato dalla chat-3), passato SEMPRE alle due chat
+INTERVENTO_FILE = os.path.join(QUI, "intervento.txt")  # voce del COORDINATORE da iniettare nel prossimo round (riga 1 opzionale: "da: c1"/"da: c2")
 
 def _slug_sess():
     sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "").strip()
@@ -157,6 +158,19 @@ RUOLO_PARI = (
     "non per cortesia; se resti convinto, tieni il punto e spiega perché. L'obiettivo "
     "non è vincere ma far emergere la risposta migliore. ")
 
+# TERZO INTERLOCUTORE: oltre alle due chat pari, può entrare nel confronto il COORDINATORE
+# (l'umano e la sua chat-3 parlano con UNA voce sola: per te, dibattente, è sempre "il
+# COORDINATORE", non distingui chi l'ha scritta). Non è un arbitro passivo: è un partecipante
+# che a volte interviene con obiezioni, richieste di verificare un file/una regola, o spunti.
+# Quando interviene, NON è contesto da assorbire in silenzio: è una voce a cui DEVI rispondere
+# nel merito, per prima, come faresti con l'altra chat.
+BLOCCO_COORDINATORE = (
+    "TERZO INTERLOCUTORE. Questo non è solo un confronto a due: può intervenire un terzo "
+    "partecipante, il COORDINATORE (chi sovrintende il dibattito). Quando il COORDINATORE "
+    "prende la parola, trattalo come una voce viva del confronto: rispondi PRIMA a lui, nel "
+    "merito — accogli o controbatti con onestà, verifica ciò che chiede — e solo dopo prosegui "
+    "con l'altra chat. Non ignorarlo e non limitarti a prenderne atto: è un confronto a tre. ")
+
 # Il prompt di sistema è composto da BLOCCHI DISTINTI e separabili, non da un'unica
 # stringa fusa. Ogni blocco fa UN lavoro e non interferisce con gli altri:
 #   - PREFISSO_CONTESTO : contesto handoff (se c'è);
@@ -178,6 +192,7 @@ def prompt_sistema(nome_chat, lente):
     protocollo di chiusura."""
     return (PREFISSO_CONTESTO
             + f"Sei {nome_chat}, " + RUOLO_PARI
+            + BLOCCO_COORDINATORE
             + blocco_lente(lente)
             + REGOLE)
 
@@ -211,6 +226,68 @@ def carica_persistente():
     if isinstance(d, dict):                            # formato VECCHIO piatto {ruolo: sid}
         return d, "c1", None, 0.0, 0                   # migrazione in memoria, default c1
     return {}, "c1", None, 0.0, 0
+
+# STATO DEL DIBATTITO A ROUND (separato da SESSIONI_FILE: questo è effimero, vive solo per
+# il dibattito corrente). Tiene il quale-round-siamo e i turni già fatti, così quando il
+# motore MUORE a fine round (per svegliare la chat-3) e poi RINASCE al round successivo,
+# riprende esattamente da dove era — senza azzerare lo storico. Un round = 2 turni (c1+c2).
+ROUND_FILE = os.path.join(QUI, f"round-{_slug_sessione()}.json")
+
+def carica_round():
+    """Stato del dibattito a round per QUESTA conversazione. Ritorna un dict con:
+      - attivo: c'è un dibattito a round in corso? (False = nessuno, o concluso)
+      - round_fatti: quanti round (2 turni) già completati
+      - turni: lista turni accumulati (per non perdere lo storico tra una morte e l'altra)
+      - argomento, ordine, lente_di, attaccante: parametri fissati all'avvio del dibattito
+      - prossimo_messaggio: cosa dire alla chat che apre il prossimo round (intervento incluso)
+    File assente/illeggibile -> dibattito non attivo (si parte da zero)."""
+    try:
+        with open(ROUND_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            return d
+    except Exception:
+        pass
+    return {"attivo": False}
+
+def salva_round(d):
+    """Scrive lo stato a round in modo ATOMICO (temp + os.replace)."""
+    tmp = ROUND_FILE + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False)
+        os.replace(tmp, ROUND_FILE)
+    except Exception as e:
+        print(f"[persistente] attenzione: non ho salvato lo stato a round ({e})")
+
+def azzera_round():
+    """Cancella lo stato a round (dibattito finito o resettato). Idempotente."""
+    try:
+        if os.path.exists(ROUND_FILE):
+            os.remove(ROUND_FILE)
+    except Exception:
+        pass
+
+def leggi_e_consuma_intervento():
+    """Legge la voce del COORDINATORE da INTERVENTO_FILE (se presente) e lo CONSUMA
+    (cancella il file), così vale per UN solo round. Formato: una prima riga opzionale
+    'da: c1' / 'da: c2' indica chi deve APRIRE il round dopo l'intervento (chi riparte);
+    il resto è il testo dell'intervento. Ritorna (testo_o_None, riparti_da_o_None)."""
+    try:
+        if not os.path.exists(INTERVENTO_FILE):
+            return None, None
+        with open(INTERVENTO_FILE, encoding="utf-8") as f:
+            righe = f.read().splitlines()
+        os.remove(INTERVENTO_FILE)  # consumato: vale per un round solo
+        riparti = None
+        if righe and righe[0].strip().lower().startswith("da:"):
+            v = righe[0].split(":", 1)[1].strip().lower()
+            riparti = "c1" if v == "c1" else ("c2" if v == "c2" else None)
+            righe = righe[1:]
+        testo = "\n".join(righe).strip()
+        return (testo or None), riparti
+    except Exception:
+        return None, None
 
 def salva_persistente():
     """UNICA porta di scrittura di SESSIONI_FILE. Scrive sessioni, attaccante_corrente,
@@ -260,10 +337,15 @@ def avvia_server():
     global PORTA
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=QUI)
     ultimo_errore = None
+    # SO_REUSEADDR va impostato PRIMA del bind: TCPServer fa il bind dentro __init__
+    # (bind_and_activate=True di default), quindi un allow_reuse_address messo DOPO non ha
+    # effetto. Lo fissiamo come attributo di classe così la porta 8777 resta riprendibile
+    # anche in TIME_WAIT su Windows -> a ogni rinascita del motore la finestra si riaggancia
+    # alla STESSA porta e non resta cieca.
+    socketserver.TCPServer.allow_reuse_address = True
     for porta in range(PORTA_BASE, PORTA_BASE + 20):
         try:
             httpd = socketserver.TCPServer(("127.0.0.1", porta), handler)
-            httpd.allow_reuse_address = True
             threading.Thread(target=httpd.serve_forever, daemon=True).start()
             PORTA = porta
             if porta != PORTA_BASE:
@@ -315,8 +397,13 @@ def chiama(ruolo, sistema, messaggio, on_azione=None, _sp_out=None):
     # cwd: le chat partono dalla cartella del progetto da investigare (se data e valida),
     # cosi' i loro Read/Glob raggiungono i file. Se None -> cwd di default (come prima).
     cwd = PROGETTO_DIR if (PROGETTO_DIR and os.path.isdir(PROGETTO_DIR)) else None
+    # MCD_DEBATER=1: marca le due chat dibattenti, così l'hook del taccuino TACE per loro
+    # (il promemoria di annotare i marker vale solo per la chat-3 coordinatore; le dibattenti
+    # non hanno taccuino e non operano: per loro quel promemoria è rumore, e una di esse ha
+    # già reagito spiegando "non posso eseguire l'annotazione"). Erediita il resto dell'ambiente.
+    env = dict(os.environ); env["MCD_DEBATER"] = "1"
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, shell=True, text=True, encoding="utf-8", bufsize=1, cwd=cwd)
+        stderr=subprocess.STDOUT, shell=True, text=True, encoding="utf-8", bufsize=1, cwd=cwd, env=env)
     sp = azioni_mod.nuovo_stato_parser()
     if _sp_out is not None:
         _sp_out["sp"] = sp
@@ -382,87 +469,141 @@ def archivia_dibattito():
         print(f"[persistente] attenzione: non ho archiviato il dibattito ({e})")
         return None
 
-def main():
-    global attaccante_corrente, COSTO_TOTALE, TOKEN_TOTALE
-    # parziale azzerato per il nuovo dibattito; il generale mostra il totale gia' accumulato
+def prepara_dibattito():
+    """PRIMO LANCIO di un dibattito: fissa i parametri (ordine, lenti, sistema) e li salva
+    in ROUND_FILE, così i round successivi (motore che rinasce) li ritrovano identici.
+    Azzera lo stato visibile (turni, contatori parziali). Ritorna il dict-round iniziale."""
+    global attaccante_corrente
     stato.update({"turni": [], "typing": None, "stato": "aperta", "verdetto": None,
                   "esito_chiusura": None, "nota_timeout": None, "azioni_correnti": [],
                   "costo_dibattito": 0.0, "token_dibattito": 0,
                   "costo_totale": COSTO_TOTALE, "token_totale": TOKEN_TOTALE}); salva()
-    avvia_server(); time.sleep(0.3)
-    apri_popup(f"http://localhost:{PORTA}/dibattito.html")
-    print("[persistente] finestrella aperta. Inizio dibattito (chat persistenti)...\n")
 
     # --- Triangolo lente -> ordine -> etichetta (alternanza B) ---------------
-    # Le etichette c1/c2 restano FISSE (conta_interventi non si tocca). Cambia solo CHI
-    # riceve LENTE-1 (la scomoda) e quindi APRE: l'attaccante. Con lenti alterna tra
-    # dibattiti (attaccante_corrente); senza lenti, ordine default fisso c1->c2 (non c'è
-    # un attaccante da ruotare). Chi riceve LENTE-1 è anche chi parla per primo: lente,
-    # ordine ed etichetta restano la STESSA entità coerente.
+    # (identico a prima: deciso UNA volta all'avvio, poi congelato nel ROUND_FILE)
     con_lenti = bool(LENTE_1 and LENTE_2)
     if con_lenti:
-        attaccante = attaccante_corrente            # 'c1' o 'c2', alternato dai dibattiti
+        attaccante = attaccante_corrente
         difensore = "c2" if attaccante == "c1" else "c1"
         lente_di = {attaccante: LENTE_1, difensore: LENTE_2}
         ordine = [attaccante, difensore]            # LENTE-1 (scomoda) apre
     else:
-        attaccante = None
         lente_di = {"c1": None, "c2": None}
-        ordine = ["c1", "c2"]                        # default fisso, nessuna lente
-    nome = {"c1": "CHAT-1", "c2": "CHAT-2"}
-    sistema_di = {l: prompt_sistema(nome[l], lente_di[l]) for l in ("c1", "c2")}
+        ordine = ["c1", "c2"]
 
     if NOTA_LENTI:
-        # lente spaiata: segnalo nello stream cosi' la chat-3 sa che non sono arrivate
         print(f"[persistente] NOTA lenti: {NOTA_LENTI}")
         stato["nota_lenti"] = NOTA_LENTI; salva()
 
-    # Le due chat LEGGONO da sole il quadro della conversazione (contesto.txt) a ogni
-    # dibattito: cosi' hanno sempre la versione aggiornata senza iniettarla nel prompt.
-    # Il percorso e' calcolato da QUI (cartella dello script): vale su qualunque PC, non e'
-    # hardcoded. Lo passo solo se il file esiste (altrimenti niente quadro: solo argomento).
+    # Messaggio di apertura del primo turno: istruzione di leggere il contesto + argomento.
     if CONTESTO_FILE and os.path.exists(CONTESTO_FILE):
         istruzione_ctx = (f"PRIMA di tutto, leggi con lo strumento Read il file:\n{CONTESTO_FILE}\n"
                           f"È il quadro aggiornato della conversazione finora (scoperte, decisioni, "
                           f"vincoli, punti aperti): tienine conto in tutto il dibattito.\n\n")
     else:
         istruzione_ctx = ""
-    ultimo = (f"{istruzione_ctx}ARGOMENTO DEL DIBATTITO:\n{ARGOMENTO}\n\n"
-              f"Apri tu il dibattito col tuo primo intervento.")
+    prossimo = (f"{istruzione_ctx}ARGOMENTO DEL DIBATTITO:\n{ARGOMENTO}\n\n"
+                f"Apri tu il dibattito col tuo primo intervento.")
+
+    rd = {"attivo": True, "round_fatti": 0, "turni": [],
+          "argomento": ARGOMENTO, "ordine": ordine, "lente_di": lente_di,
+          "con_lenti": con_lenti, "prossimo_messaggio": prossimo,
+          "costo_dibattito": 0.0, "token_dibattito": 0}
+    salva_round(rd)
+    return rd
+
+
+def esegui_round():
+    """Fa UN round (2 turni: prima ordine[0], poi ordine[1]) e poi RITORNA — il motore
+    muore subito dopo, così la chat-3 (che ha lanciato il task agganciato) si risveglia,
+    riassume e — al via dell'utente — rilancia il motore per il round successivo.
+    Primo lancio -> prepara_dibattito(); lanci successivi -> riprende da ROUND_FILE
+    (le due chat RICORDANO via --resume, qui serve solo riallineare lo storico visibile).
+    Aggiorna ROUND_FILE a fine round; se il confronto si chiude (chiusura valida) o va in
+    timeout, chiude il dibattito, archivia e azzera lo stato a round."""
+    global attaccante_corrente, COSTO_TOTALE, TOKEN_TOTALE
+
+    rd = carica_round()
+    nuovo = not rd.get("attivo")
+    if nuovo:
+        rd = prepara_dibattito()
+
+    # SE GIRO SOTTO IL PONTE (MCD_PONTE=1): NON apro server né finestra — ci pensa il ponte,
+    # che è sempre acceso e serve la finestra anche in pausa. Senza ponte (lancio diretto/test
+    # legacy), mantengo il vecchio comportamento: apro il server e, al primo round, la finestra.
+    sotto_ponte = bool(os.environ.get("MCD_PONTE"))
+    n_round = rd["round_fatti"] + 1
+    if not sotto_ponte:
+        avvia_server(); time.sleep(0.3)
+        # La finestra si apre UNA volta sola, al primo round. Nei round successivi il motore
+        # rinasce e rifà il server, ma la finestra è già aperta (resta viva tra una morte e
+        # l'altra): NON la riapro, altrimenti si accumulerebbero più finestre.
+        if rd["round_fatti"] == 0:
+            apri_popup(f"http://localhost:{PORTA}/dibattito.html")
+            print(f"[persistente] finestrella aperta. Round {n_round} (chat persistenti)...\n")
+        else:
+            print(f"[persistente] Round {n_round} (ripresa, finestra già aperta)...\n")
+    else:
+        print(f"[persistente] Round {n_round} (sotto ponte: finestra gestita dal ponte)...\n")
+
+    ordine = rd["ordine"]
+    lente_di = rd["lente_di"]
+    con_lenti = rd["con_lenti"]
+    nome = {"c1": "CHAT-1", "c2": "CHAT-2"}
+    sistema_di = {l: prompt_sistema(nome[l], lente_di.get(l)) for l in ("c1", "c2")}
+
+    # ripristino lo storico visibile (turni dei round precedenti) così la finestra mostra
+    # tutto il dibattito, non solo l'ultimo round.
+    stato["turni"] = list(rd.get("turni", []))
+    stato["stato"] = "aperta"; stato["typing"] = None
+    stato["costo_dibattito"] = float(rd.get("costo_dibattito", 0.0))
+    stato["token_dibattito"] = int(rd.get("token_dibattito", 0))
+    stato["costo_totale"] = COSTO_TOTALE; stato["token_totale"] = TOKEN_TOTALE
+    salva()
+
+    ultimo = rd["prossimo_messaggio"]
     chiuso = False
-    esito_chiusura = None  # timbro che ha sbloccato la chiusura, esposto poi alla chat-3
-    for i in range(MAX_TURNI):
-        lato = ordine[i % 2]
+    esito_chiusura = None
+
+    # INTERVENTO DEL COORDINATORE (terzo interlocutore). Se l'utente/chat-3 ha lasciato una
+    # voce in intervento.txt, la inietto in QUESTO round: la chat che apre deve rispondere
+    # PRIMA al COORDINATORE (soluzione emersa: non è una nota di contesto, è una voce viva a
+    # cui si replica). Opzionale "da: c1/c2" per scegliere chi apre. Lo mostro anche nella
+    # finestra come turno 'coord' (bolla centrale), così l'utente lo vede nel flusso.
+    intervento, riparti_da = leggi_e_consuma_intervento()
+    if intervento:
+        if riparti_da in ("c1", "c2"):
+            ordine = [riparti_da, "c2" if riparti_da == "c1" else "c1"]
+        stato["turni"].append({"lato": "coord", "testo": intervento, "timbro": "", "azioni": []})
+        salva()
+        ultimo = (f"È intervenuto il COORDINATORE nel confronto:\n\n«{intervento}»\n\n"
+                  f"Rispondi PRIMA a lui, nel merito (accogli o controbatti con onestà, verifica "
+                  f"ciò che chiede), e SOLO DOPO prosegui col confronto. Chiudi col timbro come sempre.")
+
+    # UN ROUND = 2 turni. ordine[0] apre, ordine[1] chiude.
+    for j in range(2):
+        lato = ordine[j]
         sistema = sistema_di[lato]
         stato["typing"] = lato
-        stato["azioni_correnti"] = []   # azioni della chat che sta parlando ora (diretta)
+        stato["azioni_correnti"] = []
         salva()
-        print(f"--- turno {i+1}: {lato} ({datetime.now():%H:%M:%S})")
+        print(f"--- round {n_round}, turno {j+1}: {lato} ({datetime.now():%H:%M:%S})")
 
-        # callback: ogni volta che la chat fa un'azione (legge/cerca), la mostro SUBITO
-        # nella finestrella scrivendo l'elenco aggiornato in dibattito.json. sp tiene la
-        # lista completa (con eventuali esiti 'non trovato' già marcati).
         sp_ref = {"sp": None}
         def on_azione(_frase, _lato=lato):
-            # rileggo lo stato del parser dalla chiusura di chiama via attributo: uso una
-            # lista condivisa aggiornata da processa_riga (sp["azioni"]).
             stato["azioni_correnti"] = list(sp_ref["sp"]["azioni"]) if sp_ref["sp"] else []
             salva()
         risposta, sid = chiama(lato, sistema, ultimo, on_azione=on_azione, _sp_out=sp_ref)
 
-        # CONTATORI token/costo: sommo il turno al parziale (questo dibattito) e al generale
-        # (tutta la conversazione). Conto anche un turno andato a vuoto (token spesi comunque).
+        # CONTATORI token/costo (parziale + generale)
         c = float(sp_ref["sp"].get("costo_usd", 0.0)) if sp_ref["sp"] else 0.0
         tk = int(sp_ref["sp"].get("token", 0)) if sp_ref["sp"] else 0
         stato["costo_dibattito"] += c; stato["token_dibattito"] += tk
         COSTO_TOTALE += c; TOKEN_TOTALE += tk
         stato["costo_totale"] = COSTO_TOTALE; stato["token_totale"] = TOKEN_TOTALE
-        salva_persistente()   # il generale persiste (atomico, insieme al resto)
+        salva_persistente()
 
-        # TIMEOUT: la chat non ha risposto in tempo -> NON ha parlato. Non accodo il turno
-        # (conta_interventi non deve contarlo: il pavimento 2-turni resta vero), non faccio
-        # girare il flag (confronto non concluso, come MAX_TURNI senza chiusura), e registro
-        # un'anomalia visibile per la chat-3. Poi interrompo il dibattito con grazia.
+        # TIMEOUT: la chat non ha parlato -> dibattito interrotto, chiudo lo stato a round.
         if risposta is None:
             nota = (f"timeout: {lato} non ha risposto entro il limite. Probabilmente stava "
                     f"investigando troppo a lungo. Il dibattito si è interrotto qui, non si è "
@@ -470,20 +611,22 @@ def main():
             print(f"[persistente] ANOMALIA {nota}")
             stato["typing"] = None; stato["stato"] = "interrotto"; stato["nota_timeout"] = nota
             salva()
-            break
+            archivio = archivia_dibattito()
+            if archivio: stato["archivio"] = archivio
+            salva()
+            azzera_round()   # dibattito finito (male): niente ripresa
+            _spegni_con_margine()
+            return
 
         tb = timbro(risposta)
         azioni_turno = list(sp_ref["sp"]["azioni"]) if sp_ref["sp"] else []
         stato["turni"].append({"lato": lato, "testo": pulisci(risposta), "timbro": tb,
                                "azioni": azioni_turno})
         stato["typing"] = None
-        stato["azioni_correnti"] = []   # il turno è finito: le azioni ora vivono nel turno
+        stato["azioni_correnti"] = []
 
-        # DISSENSO FORZATO: una [DISCUSSIONE CHIUSA] è accettata SOLO se c'è stato
-        # abbastanza attrito (>=2 interventi per lato) E un timbro d'uscita con oggetto
-        # ([DISACCORDO REGISTRATO:...] o [CONVERGENZA GENUINA:...]). Altrimenti la
-        # chiusura è RIFIUTATA e la chat va rimandata al confronto con la RAGIONE
-        # esplicita (rifiuto parlante), per non andare in loop di chiusure mute.
+        # DISSENSO FORZATO: la [DISCUSSIONE CHIUSA] è accettata solo con attrito sufficiente
+        # + timbro con oggetto. Altrimenti rifiuto parlante e si continua.
         rifiuto = None
         if "CHIUSA" in tb:
             ok_chiudi, motivo = chiusura_accettabile(stato["turni"], risposta)
@@ -491,22 +634,17 @@ def main():
                 stato["stato"] = "chiusa"; chiuso = True
                 esito_chiusura = estrai_timbro(risposta)
                 print(f"   [chiusura ACCETTATA] {motivo}")
-                # ALTERNANZA B: il flag avanza SOLO alla chiusura legittima (confronto
-                # reale concluso), non alla partenza. E si persiste QUI, nello stesso
-                # punto e con la stessa unica porta atomica dei session_id: flag e file
-                # si muovono insieme. Solo con lenti (senza, non c'è attaccante da ruotare).
                 if con_lenti:
                     attaccante_corrente = "c2" if attaccante_corrente == "c1" else "c1"
                     salva_persistente()
             else:
-                # annullo il timbro di chiusura nel turno appena salvato
                 stato["turni"][-1]["timbro"] = "[DISCUSSIONE APERTA]"
                 rifiuto = motivo
                 print(f"   [chiusura RIFIUTATA] {motivo}")
         salva()
         print(f"{lato}: {pulisci(risposta)[:110]}...\n")
 
-        # messaggio per l'altro: di norma solo l'ultimo intervento (ricorda il resto).
+        # messaggio per il prossimo turno
         if rifiuto:
             ultimo = (f"L'altro ha appena detto:\n\n{risposta}\n\n"
                       f"⚠️ CHIUSURA RIFIUTATA dal moderatore: {rifiuto}.\n"
@@ -518,33 +656,44 @@ def main():
             ultimo = f"L'altro ha appena detto:\n\n{risposta}\n\nRibatti (col timbro finale)."
         if chiuso: break
 
-    # esito del dibattito esposto alla chat-3 (verdetto): tipo di chiusura + oggetto
-    stato["esito_chiusura"] = esito_chiusura
+    # --- FINE ROUND -----------------------------------------------------------
+    if chiuso:
+        # dibattito concluso: esito alla chat-3, archivio, azzero lo stato a round.
+        stato["esito_chiusura"] = esito_chiusura
+        stato["typing"] = None; stato["stato"] = "chiusa"
+        archivio = archivia_dibattito()
+        if archivio: stato["archivio"] = archivio
+        salva()
+        print(f"\n[persistente] dibattito CONCLUSO (round {n_round}).")
+        if archivio: print(f"[persistente] archiviato in: {archivio}")
+        azzera_round()
+    else:
+        # round finito ma dibattito APERTO: salvo lo stato per la ripresa e muoio in PAUSA.
+        # 'prossimo_messaggio' è già pronto per chi aprirà il round dopo (ordine[0]).
+        rd.update({"round_fatti": n_round, "turni": stato["turni"],
+                   "prossimo_messaggio": ultimo,
+                   "costo_dibattito": stato["costo_dibattito"],
+                   "token_dibattito": stato["token_dibattito"]})
+        salva_round(rd)
+        stato["typing"] = None; stato["stato"] = "pausa"   # la chat-3/HTML legge 'pausa'
+        stato["round_fatti"] = n_round   # esposto alla finestra (numero round esatto)
+        salva()
+        print(f"\n[persistente] round {n_round} finito — PAUSA (dibattito ancora aperto).")
 
-    # NIENTE giudice interno: il giudice è la chat operativa (l'estensione), che
-    # legge dibattito.json e dà il verdetto nella conversazione con l'utente.
-    # Il motore si limita a chiudere e tenere viva la finestra. NON sovrascrivo lo
-    # stato se il dibattito è stato 'interrotto' (timeout): resterebbe un falso 'chiusa'.
-    stato["typing"] = None
-    if stato["stato"] != "interrotto":
-        stato["stato"] = "chiusa"
+    _spegni_con_margine()
 
-    # archivio leggibile (per rileggere dopo, senza essere sovrascritto)
-    archivio = archivia_dibattito()
-    if archivio:
-        stato["archivio"] = archivio   # la finestra/chat-3 puo' mostrare DOVE si trova
-    salva()
 
-    print(f"\n[persistente] dibattito terminato (stato: {stato['stato']}).")
-    if archivio:
-        print(f"[persistente] archiviato in: {archivio}")
-    # NON resto appeso con un while: il motore TERMINA, cosi' la chat-3 (che ha lanciato
-    # questo task in background agganciato) riceve la notifica di completamento e si
-    # RISVEGLIA da sola per dare il verdetto. La finestra fa in tempo a chiudersi da sola
-    # (auto-chiusura lato HTML); le do un margine prima di spegnere il mini-server.
-    print("[persistente] chiudo tra poco; il verdetto lo dà la chat operativa.")
-    time.sleep(12)
+def _spegni_con_margine():
+    """Il motore TERMINA dopo un breve margine, così la chat-3 (task agganciato) riceve la
+    notifica di completamento e si RISVEGLIA. La finestra HTML resta aperta da sé tra un
+    round e l'altro (non si auto-chiude in pausa); si chiude solo a dibattito concluso."""
+    print("[persistente] chiudo tra poco; alla chat-3 il riassunto/verdetto.")
+    time.sleep(8)
     print("[persistente] fine.")
+
+
+def main():
+    esegui_round()
 
 if __name__ == "__main__":
     try: main()

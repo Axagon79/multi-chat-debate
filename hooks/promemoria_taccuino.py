@@ -27,6 +27,12 @@ def _slug(sid):
 
 def main():
     try:
+        # Le due chat DIBATTENTI (lanciate dal motore con MCD_DEBATER=1) NON devono ricevere
+        # il promemoria del taccuino: non hanno taccuino, non operano, per loro è solo rumore
+        # (una di esse ha reagito spiegando "non posso eseguire l'annotazione"). Esco muto:
+        # il promemoria vale SOLO per la chat-3 coordinatore.
+        if os.environ.get("MCD_DEBATER"):
+            return
         # l'id sessione arriva su stdin (UserPromptSubmit); fallback su env var
         sid = ""
         try:
