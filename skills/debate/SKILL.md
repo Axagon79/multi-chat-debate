@@ -67,6 +67,11 @@ invece di giudicarlo.
 dibattiti precedenti NON si perde. Una chat nuova (riaperta) riparte invece pulita.
 
 ### 1ter. IL TACCUINO — mantieni il contesto della conversazione (automatico)
+**All'avvio di `/debate`, come PRIMA cosa, attiva la firma** (dice all'hook che in questa chat
+la skill è attiva, così l'avviso di annotazione diventa visibile):
+```
+python <BIN>/taccuino.py attiva
+```
 Le due chat NON vedono la tua chiacchierata con l'utente: vedono solo ciò che gli dai al
 dibattito. Per non perdere le cose importanti dette in qualsiasi momento (anche all'inizio di
 una lunga conversazione), tieni un **taccuino**: mentre parli con l'utente, quando ciò che

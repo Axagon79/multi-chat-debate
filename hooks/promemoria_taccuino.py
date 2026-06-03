@@ -1,0 +1,77 @@
+# HOOK UserPromptSubmit — promemoria per l'annotazione dei marker nel taccuino.
+#
+# Problema risolto: il modello, preso dal lavoro, "dimentica" di annotare i momenti
+# importanti. Questo hook scatta AD OGNI messaggio dell'utente (rigido, non dipende dalla
+# buona volontà del modello) e INIETTA un breve promemoria che il modello legge PRIMA di
+# rispondere: "valuta se è emerso un marker e, se sì, annotalo subito con taccuino.py".
+#
+# Lo script NON capisce il contenuto e NON annota da sé (un hook è deterministico): si
+# limita a ricordare. La decisione su COSA annotare resta al modello, che ha l'intelligenza.
+#
+# Per-conversazione: ogni chat ha il suo taccuino-<id>.md (id = CLAUDE_CODE_SESSION_ID).
+# Lo hook mostra anche cosa è già annotato, così il modello non duplica.
+#
+# Output: JSON con hookSpecificOutput.additionalContext (formato richiesto da Claude Code
+# per UserPromptSubmit). Se qualcosa va storto, esce silenzioso (mai bloccare l'utente).
+
+import os, sys, json
+
+QUI = os.path.dirname(os.path.abspath(__file__))
+BIN = os.path.join(os.path.dirname(QUI), "bin")  # hooks/ e bin/ sono fratelli nel plugin
+
+MARKER = "SCOPERTA, CONTRADDIZIONE, IDEA, SOLUZIONE, APERTO, DA-APPROFONDIRE, DECISIONE, TRAPPOLA, VINCOLO, DUBBIO"
+
+def _slug(sid):
+    sid = (sid or "").strip()
+    return "".join(c for c in sid if c.isalnum() or c in "-_") or "locale"
+
+def main():
+    try:
+        # l'id sessione arriva su stdin (UserPromptSubmit); fallback su env var
+        sid = ""
+        try:
+            data = json.load(sys.stdin)
+            sid = data.get("session_id", "")
+        except Exception:
+            pass
+        if not sid:
+            sid = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        slug = _slug(sid)
+        taccuino = os.path.join(BIN, f"taccuino-{slug}.md")
+        firma = os.path.join(BIN, f"debate-attiva-{slug}")  # creata da /debate in questa chat
+
+        # L'hook lavora SEMPRE in background: il promemoria di annotare esce in OGNI chat,
+        # dal primo messaggio (così il taccuino si riempie da subito). La FIRMA decide solo
+        # la VISIBILITA' dell'avviso all'utente, NON se annotare:
+        #  - con firma (chat dove hai fatto /debate)  -> mostra '📌 annotato' in chat;
+        #  - senza firma (chat normale)               -> annota in silenzio, niente '📌'.
+        visibile = os.path.exists(firma)
+
+        gia = ""
+        try:
+            with open(taccuino, encoding="utf-8") as f:
+                righe = [r.strip() for r in f if r.strip()]
+            if righe:
+                gia = "\nGià annotato (non duplicare):\n" + "\n".join(righe[-12:])
+        except Exception:
+            pass
+        vis = ("Dopo aver annotato, mostra all'utente una riga '📌 annotato [MARKER]: ...'."
+               if visibile else
+               "Dopo aver annotato, mostra all'utente SOLO l'icona '📌' (nient'altro: niente "
+               "marker, niente testo, niente spiegazione) — è un segnale minimo che hai "
+               "annotato, senza disturbare la chat normale.")
+        promemoria = (
+            "[multi-chat-debate · taccuino] Se nell'ultimo scambio è emerso qualcosa che ricade "
+            f"in uno di questi marker — {MARKER} — ANNOTALO SUBITO (prima di rispondere) con:\n"
+            f"  python \"{os.path.join(BIN, 'taccuino.py')}\" aggiungi <MARKER> \"riga sintetica\"\n"
+            "Una riga col succo. " + vis + " Se non è emerso nulla di marcabile, "
+            "ignora questo promemoria e rispondi normalmente." + gia
+        )
+        out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                      "additionalContext": promemoria}}
+        print(json.dumps(out))
+    except Exception:
+        pass  # mai bloccare l'utente per un errore del promemoria
+
+if __name__ == "__main__":
+    main()

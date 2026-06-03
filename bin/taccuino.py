@@ -58,6 +58,19 @@ def _voce(marker, testo):
     ora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")  # ORA REALE dal codice
     return f"- [{ora}] [{marker}] {' '.join((testo or '').split())}"
 
+def percorso_firma():
+    return os.path.join(QUI, f"debate-attiva-{_slug()}")
+
+def attiva():
+    """Crea la FIRMA debate-attiva-<id>: dice all'hook che in QUESTA chat la skill è attiva,
+    quindi l'avviso '📌 annotato' diventa visibile all'utente. /debate la chiama all'avvio.
+    Crea anche il taccuino vuoto se manca. Idempotente."""
+    p = percorso_taccuino()
+    if not os.path.exists(p):
+        open(p, "w", encoding="utf-8").close()
+    open(percorso_firma(), "w", encoding="utf-8").close()
+    return True, percorso_firma()
+
 def elenca():
     righe = _righe()
     if not righe:
@@ -106,7 +119,9 @@ if __name__ == "__main__":
         print("uso: elenca | aggiungi <MARKER> \"riga\" | rimuovi <n> | modifica <n> <MARKER> \"riga\"")
         print("marker:", ", ".join(MARKER)); sys.exit(2)
     cmd = a[0].lower()
-    if cmd == "elenca":
+    if cmd == "attiva":
+        ok, msg = attiva(); print("skill attiva (firma): " + msg); sys.exit(0)
+    elif cmd == "elenca":
         ok, msg = elenca(); print(msg); sys.exit(0)
     elif cmd == "aggiungi" and len(a) >= 3:
         ok, msg = aggiungi(a[1], " ".join(a[2:]))
