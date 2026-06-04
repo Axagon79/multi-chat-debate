@@ -268,18 +268,35 @@ NON ti svegli a ogni round automaticamente: ti svegli SOLO quando l'utente preme
 
 ### 4. Al risveglio leggi lo stato e DECIDI cosa fare
 Ti risvegli quando la **sentinella termina** (notifica di completamento). NON aspettare che
-l'utente ti scriva. La sentinella stampa il MOTIVO del risveglio:
-- **`ask-coordinator`** → l'utente ha premuto **Ask coordinator**: vuole il tuo parere. Leggi
-  `bin/dibattito.json` (contiene TUTTI i round) e dai la tua lettura — riassunto ragionato
-  dell'arco completo (§4bis) + il tuo parere da coordinatore. Il dibattito resta in **pausa**
-  (vivo): dopo, l'utente decide dalla finestra (Continue / barra / End debate). Poi **rilancia
-  la sentinella** (`python -u <BIN>/attesa_coordinatore.py`, background agganciato) così resta
-  pronta per la prossima chiamata.
+l'utente ti scriva. La sentinella stampa il MOTIVO del risveglio.
+
+> **REGOLA FERREA — PASSO 0, PRIMA DI QUALSIASI ALTRA COSA.**
+> Appena ricevi la sveglia, la **PRIMISSIMA azione** — prima di leggere `dibattito.json`, prima
+> di riassumere, prima di scrivere all'utente, prima di pensare — è **RILANCIARE LA SENTINELLA**
+> in background agganciato:
+> `python -u <BIN>/attesa_coordinatore.py` (`run_in_background: true`).
+> Motivo: la sentinella che ti ha appena svegliato è MORTA nel farlo (si consuma). Se non ne
+> rilanci subito una nuova, il bottone "Ask coordinator" diventa muto e la prossima volta NON ti
+> sveglierai. Non rimandare a "dopo il riassunto", non lasciarla a fine turno, non aspettare il
+> prossimo messaggio dell'utente: è la prima riga di codice che esegui al risveglio. Solo DOPO
+> averla rilanciata procedi a leggere e rispondere.
+> UNICA eccezione: se il motivo è `dibattito-chiuso` (End debate), NON rilanciare — il dibattito
+> è finito e una nuova sentinella resterebbe appesa a vuoto.
+> Garanzia anti-doppione: rilanci SOLO qui, subito dopo che la precedente è morta → c'è sempre
+> esattamente UNA sentinella viva, mai due.
+
+Motivi del risveglio:
+- **`ask-coordinator`** → l'utente ha premuto **Ask coordinator**: vuole il tuo parere.
+  PRIMA rilancia la sentinella (regola ferrea sopra), POI leggi `bin/dibattito.json` (contiene
+  TUTTI i round) e dai la tua lettura — riassunto ragionato dell'arco completo (§4bis) + il tuo
+  parere da coordinatore. Il dibattito resta in **pausa** (vivo): l'utente decide dalla finestra
+  (Continue / barra / End debate).
 - **`dibattito-chiuso`** → l'utente ha premuto **End debate**: il dibattito è chiuso. Leggi
-  `dibattito.json`, dai il **verdetto finale** (§5). NON rilanciare la sentinella.
+  `dibattito.json`, dai il **verdetto finale** (§5). NON rilanciare la sentinella (unica eccezione
+  alla regola ferrea).
 - **`timeout`** → la sentinella è scaduta senza richieste. Se il dibattito è ancora vivo
-  (`bin/round-<id>.json` esiste), **rilancia la sentinella** in silenzio (non disturbare
-  l'utente). Se non c'è più, lascia stare.
+  (`bin/round-<id>.json` esiste), la regola ferrea vale comunque: **rilancia subito la sentinella**
+  in silenzio (non disturbare l'utente). Se non c'è più, lascia stare.
 
 Controlla anche `stato` in `dibattito.json`: `"pausa"` (round finito, vivo), `"chiuso_utente"`
 (End debate), `"interrotto"` (timeout di una chat: vedi `nota_timeout`, dibattito incompleto —
