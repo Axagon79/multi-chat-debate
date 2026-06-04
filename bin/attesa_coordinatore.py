@@ -24,27 +24,46 @@ def _slug():
 
 SVEGLIA_FILE = os.path.join(QUI, f"sveglia-coordinatore-{_slug()}")
 STOP_FILE = os.path.join(QUI, f"ponte-stop-{_slug()}")   # se il dibattito chiude, esco anch'io
+# LOCK "sentinella viva": esiste finché questa sentinella è in ascolto. Lo crea all'avvio e lo
+# rimuove quando termina (qualunque sia il motivo). L'hook UserPromptSubmit lo legge per capire
+# se serve rilanciare la sentinella (campanello "Ask coordinator" senza pila) — vedi
+# promemoria_taccuino.py, sezione RICARICA SENTINELLA.
+LOCK_FILE = os.path.join(QUI, f"sentinella-attiva-{_slug()}")
 
 TIMEOUT = 1800   # 30 min: oltre, termino comunque (la chat-3 rilancia se serve)
 
 def main():
-    inizio = 0
-    while inizio < TIMEOUT:
-        # l'utente ha premuto Ask coordinator?
-        if os.path.exists(SVEGLIA_FILE):
-            try:
-                os.remove(SVEGLIA_FILE)   # consumo la sveglia
-            except Exception:
-                pass
-            print("ask-coordinator")     # motivo del risveglio (la chat-3 lo legge)
-            return
-        # il dibattito è stato chiuso (End debate)? allora non serve più la sentinella
-        if os.path.exists(STOP_FILE):
-            print("dibattito-chiuso")
-            return
-        time.sleep(1)
-        inizio += 1
-    print("timeout")   # scaduta: la chat-3 capirà che non c'è stata richiesta
+    # segno che la sentinella è viva: l'hook lo userà per NON chiedere un rilancio inutile
+    try:
+        with open(LOCK_FILE, "w", encoding="utf-8") as f:
+            f.write("1")
+    except Exception:
+        pass
+    try:
+        inizio = 0
+        while inizio < TIMEOUT:
+            # l'utente ha premuto Ask coordinator?
+            if os.path.exists(SVEGLIA_FILE):
+                try:
+                    os.remove(SVEGLIA_FILE)   # consumo la sveglia
+                except Exception:
+                    pass
+                print("ask-coordinator")     # motivo del risveglio (la chat-3 lo legge)
+                return
+            # il dibattito è stato chiuso (End debate)? allora non serve più la sentinella
+            if os.path.exists(STOP_FILE):
+                print("dibattito-chiuso")
+                return
+            time.sleep(1)
+            inizio += 1
+        print("timeout")   # scaduta: la chat-3 capirà che non c'è stata richiesta
+    finally:
+        # la sentinella sta morendo (Ask coordinator / chiuso / timeout): tolgo il lock così
+        # l'hook, al prossimo messaggio dell'utente, sa che va rilanciata (se il dibattito vive)
+        try:
+            os.remove(LOCK_FILE)
+        except Exception:
+            pass
 
 if __name__ == "__main__":
     main()

@@ -46,6 +46,38 @@ def main():
         taccuino = os.path.join(BIN, f"taccuino-{slug}.md")
         firma = os.path.join(BIN, f"debate-attiva-{slug}")  # creata da /debate in questa chat
 
+        # --- RICARICA SENTINELLA (auto) -------------------------------------------------
+        # Problema: la sentinella (attesa_coordinatore.py) MUORE appena sveglia la chat-3
+        # (Ask coordinator) o scade. Da sola NON può rilanciarsi: solo Claude può lanciare
+        # un task in background. Se nessuno la rilancia, il bottone "Ask coordinator" diventa
+        # muto (campanello senza pila). Qui, a OGNI messaggio dell'utente, se il dibattito è
+        # ancora vivo MA non risulta una sentinella in ascolto, iniettiamo un'istruzione
+        # esplicita a Claude di rilanciarla. Così la "pila" si ricarica da sola, di fatto.
+        #
+        # Come capiamo lo stato (solo lettura di file, deterministico):
+        #  - dibattito vivo  = esiste round-<id>.json o manca ponte-stop-<id>, e c'è dibattito.json
+        #  - sentinella viva = esiste il lock sentinella-attiva-<id> (lo crea/rimuove la sentinella)
+        ricarica = ""
+        try:
+            stop_file = os.path.join(BIN, f"ponte-stop-{slug}")
+            dib_file = os.path.join(BIN, "dibattito.json")
+            sentinella_lock = os.path.join(BIN, f"sentinella-attiva-{slug}")
+            dibattito_vivo = os.path.exists(dib_file) and not os.path.exists(stop_file)
+            sentinella_viva = os.path.exists(sentinella_lock)
+            if dibattito_vivo and not sentinella_viva:
+                ricarica = (
+                    "\n\n[multi-chat-debate · SENTINELLA DA RILANCIARE] C'è un dibattito ancora "
+                    "vivo ma NON risulta una sentinella in ascolto: il bottone 'Ask coordinator' "
+                    "adesso NON ti sveglierebbe. Se non l'hai già fatto in questo turno, RILANCIA "
+                    "la sentinella in background AGGANCIATO (run_in_background: true) con:\n"
+                    f"  python -u \"{os.path.join(BIN, 'attesa_coordinatore.py')}\"\n"
+                    "Falla partire PRIMA di rispondere all'utente, così la 'pila' del campanello "
+                    "torna carica. Non disturbare l'utente spiegando: rilanciala e basta."
+                )
+        except Exception:
+            ricarica = ""
+        # --------------------------------------------------------------------------------
+
         # L'hook lavora SEMPRE in background: il promemoria di annotare esce in OGNI chat,
         # dal primo messaggio (così il taccuino si riempie da subito). La FIRMA decide solo
         # la VISIBILITA' dell'avviso all'utente, NON se annotare:
@@ -77,7 +109,7 @@ def main():
             "problema'; SÌ: 'risolto: la finestra restava cieca in pausa perché il server moriva "
             "col motore — fix: backend ponte separato'. Una riga, ma completa e chiara da sola.\n"
             + vis + " Se non è emerso nulla di marcabile, ignora questo promemoria e rispondi "
-            "normalmente." + gia
+            "normalmente." + gia + ricarica
         )
         out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                                       "additionalContext": promemoria}}
