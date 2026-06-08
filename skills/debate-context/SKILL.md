@@ -27,11 +27,15 @@ conversazione ha il suo.
 2. Se il file **non esiste ancora** (nessuna annotazione finora), **crealo vuoto** con una riga
    guida in cima, così l'utente ha qualcosa da editare:
    > `# Taccuino del contesto — una riga per voce, formato:  - [data ora] [MARKER] testo`
-3. **Aprilo nell'editor.** Prova in quest'ordine:
-   - se l'IDE è connesso, usa il tool `openFile` dell'IDE sul percorso assoluto;
-   - altrimenti lancia con Bash: `code "<percorso>"` (apre VS Code sul file);
-   - se nessuno dei due va, mostra all'utente il percorso assoluto in un blocco di codice
-     copiabile, così lo apre lui.
+3. **Aprilo nell'editor — OBBLIGATORIO eseguire l'apertura, non fermarti.** Procedura ESATTA:
+   a) Lancia SUBITO con Bash: `code "<percorso assoluto>"` (apre il file in VS Code). Questo è
+      il metodo PRINCIPALE e quasi sempre funziona: usalo per primo, sempre.
+   b) Solo se `code` dà errore (exit code ≠ 0), prova il tool `openFile` dell'IDE sul percorso.
+   c) In OGNI caso, dopo aver tentato l'apertura, mostra all'utente il percorso assoluto in un
+      blocco di codice copiabile (così, se l'apertura automatica non si vede, può aprirlo a mano)
+      e conferma a parole che il file è stato aperto / dove si trova.
+   NON limitarti a "provare in silenzio": devi SEMPRE eseguire il comando `code` E scrivere il
+   percorso in chat. Il comando non deve mai concludersi senza output visibile per l'utente.
 4. Di' all'utente, in breve, che può modificarlo a mano (le righe seguono il formato
    `- [data ora] [MARKER] testo`) e che le modifiche valgono dal prossimo dibattito.
 
