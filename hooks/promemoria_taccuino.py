@@ -55,14 +55,18 @@ def main():
         # esplicita a Claude di rilanciarla. Così la "pila" si ricarica da sola, di fatto.
         #
         # Come capiamo lo stato (solo lettura di file, deterministico):
-        #  - dibattito vivo  = esiste round-<id>.json o manca ponte-stop-<id>, e c'è dibattito.json
+        #  - dibattito vivo  = c'è la firma debate-attiva-<id> di QUESTA chat, c'è dibattito.json
+        #                      e manca ponte-stop-<id>
         #  - sentinella viva = esiste il lock sentinella-attiva-<id> (lo crea/rimuove la sentinella)
         ricarica = ""
         try:
             stop_file = os.path.join(BIN, f"ponte-stop-{slug}")
             dib_file = os.path.join(BIN, "dibattito.json")
             sentinella_lock = os.path.join(BIN, f"sentinella-attiva-{slug}")
-            dibattito_vivo = os.path.exists(dib_file) and not os.path.exists(stop_file)
+            # dibattito.json è unico per tutte le chat: senza la firma l'avviso compariva
+            # anche nelle chat dove /debate non è mai stato lanciato.
+            dibattito_vivo = (os.path.exists(firma) and os.path.exists(dib_file)
+                              and not os.path.exists(stop_file))
             sentinella_viva = os.path.exists(sentinella_lock)
             if dibattito_vivo and not sentinella_viva:
                 ricarica = (
